@@ -1,0 +1,66 @@
+name: Deploy Flutter Web to GitHub Pages
+
+on:
+  push:
+    branches: [ "main" ]   # change if your default branch is different
+  workflow_dispatch:
+
+# Needed for GitHub Pages deploy
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent overlapping page deployments
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+env:
+  FLUTTER_CHANNEL: stable
+  # If your repo is *not* username.github.io, set BASE_HREF to "/<repo-name>/"
+  # If your repo *is* username.github.io, set BASE_HREF to "/"
+  BASE_HREF: "/REPO_NAME/"   # ← change to "/" if this is a user/org site repo
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Pub get
+        run: flutter pub get
+
+      # Build the web app. You can switch renderer to 'html' if you prefer.
+      - name: Build (Flutter Web)
+        run: |
+          flutter build web --release \
+            --web-renderer canvaskit \
+            --base-href "${{ env.BASE_HREF }}"
+
+      # Upload the built site as an artifact for GitHub Pages
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
