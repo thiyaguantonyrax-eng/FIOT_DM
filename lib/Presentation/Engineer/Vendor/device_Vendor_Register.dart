@@ -1,13 +1,55 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fiotplatform_web/Models/Engineer/vendors/vendor_Device_Register_Model.dart';
+import '../../../Helper/helper.dart';
+import '../../../Helper/helper_ShowDialog.dart';
+import '../../../Riverpod/engineer_Notifier/vendor_Notifier/vendor_Registration.dart';
 
-/// You can change this to your brand color
-const Color _primaryColor = Color(0xFF2563EB);
-const Color _yellowButtonColor = Color(0xFFF1B04C);
+const Color kBtn = Color(0xFF6B7280);
+
+const LinearGradient gTitle = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF6B7280), Color(0xFF9CA3AF)],
+);
+
+const LinearGradient gBlue = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF2563EB), Color(0xFF60A5FA)],
+);
+
+const LinearGradient gPurple = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF7C3AED), Color(0xFFC4B5FD)],
+);
+
+const LinearGradient gGreen = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF16A34A), Color(0xFF86EFAC)],
+);
+
+const LinearGradient gOrange = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFFF97316), Color(0xFFFED7AA)],
+);
+
+const LinearGradient gPink = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFFDB2777), Color(0xFFF9A8D4)],
+);
+
+const LinearGradient gTeal = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF0D9488), Color(0xFF5EEAD4)],
+);
 
 Future<VendorDeviceRegistration?> showVendorDeviceRegisterDialog(
     BuildContext context, {
@@ -20,84 +62,106 @@ Future<VendorDeviceRegistration?> showVendorDeviceRegisterDialog(
   );
 }
 
-class _VendorDeviceRegisterDialog extends StatefulWidget {
+class _VendorDeviceRegisterDialog extends ConsumerStatefulWidget {
   const _VendorDeviceRegisterDialog({super.key, this.initial});
-
   final VendorDeviceRegistration? initial;
 
   @override
-  State<_VendorDeviceRegisterDialog> createState() =>
+  ConsumerState<_VendorDeviceRegisterDialog> createState() =>
       _VendorDeviceRegisterDialogState();
 }
 
-/// Helper row for attachment fields (multiple)
 class _AttachmentRow {
   final TextEditingController nameCtrl;
   final TextEditingController urlCtrl;
   String? pickedFileName;
+  bool isUploading = false;
 
-  _AttachmentRow({
-    String? initialName,
-    String? initialUrl,
-  })  : nameCtrl = TextEditingController(text: initialName ?? ''),
+  _AttachmentRow({String? initialName, String? initialUrl})
+      : nameCtrl = TextEditingController(text: initialName ?? ''),
         urlCtrl = TextEditingController(text: initialUrl ?? '');
 
   void dispose() {
     nameCtrl.dispose();
     urlCtrl.dispose();
   }
+
 }
 
-class _VendorDeviceRegisterDialogState
-    extends State<_VendorDeviceRegisterDialog> {
+class GradientText extends StatelessWidget {
+  const GradientText(
+      this.text, {
+        super.key,
+        required this.gradient,
+        this.style,
+        this.maxLines = 1,
+      });
+
+  final String text;
+  final LinearGradient gradient;
+  final TextStyle? style;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: (bounds) =>
+          gradient.createShader(Rect.fromLTWH(0, 0, bounds.width, bounds.height)),
+      blendMode: BlendMode.srcIn,
+      child: Text(
+        text,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+}
+
+class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegisterDialog> {
+
   final _formKey = GlobalKey<FormState>();
 
-  // Basic fields
   late final TextEditingController _deviceNameCtrl;
   late final TextEditingController _modelCtrl;
   late final TextEditingController _manufacturingCtrl;
   late final TextEditingController _versionCtrl;
-
-  // Main datasheet (this is also an attachment conceptually)
+  late final TextEditingController _remarksCtrl;
   late final TextEditingController _datasheetNameCtrl;
   late final TextEditingController _datasheetUrlCtrl;
 
   bool _saving = false;
-
   bool _uploadingDatasheet = false;
-  bool _uploadingAttachment = false;
 
-  String? _pickedDatasheetName;
-
-  // Multiple attachments (each attachment has Name + URL textfield)
   final List<_AttachmentRow> _attachments = [];
+
+  bool get isEdit => widget.initial != null;
 
   @override
   void initState() {
     super.initState();
 
-    // main fields
     _deviceNameCtrl =
-        TextEditingController(text: widget.initial?.deviceName ?? '');
-    _modelCtrl = TextEditingController(text: widget.initial?.model ?? '');
+        TextEditingController(text: widget.initial?.deviceName ?? "");
+    _modelCtrl = TextEditingController(text: widget.initial?.model ?? "");
     _manufacturingCtrl =
-        TextEditingController(text: widget.initial?.manufacturing ?? '');
-    _versionCtrl = TextEditingController(text: widget.initial?.version ?? '');
+        TextEditingController(text: widget.initial?.manufacturing ?? "");
+    _versionCtrl = TextEditingController(text: widget.initial?.version ?? "");
+    _remarksCtrl = TextEditingController(text: widget.initial?.remarks ?? "");
 
-    // main datasheet (single attachment)
-    _datasheetNameCtrl = TextEditingController();
-    _datasheetUrlCtrl =
-        TextEditingController(text: widget.initial?.dataSheetUrl ?? '');
+    final ds = widget.initial?.dataSheetUrl ?? "";
+    _datasheetUrlCtrl = TextEditingController(text: ds);
+    _datasheetNameCtrl =
+        TextEditingController(text: ds.isNotEmpty ? ds.split('/').last : "");
 
-    // multiple attachments from initial model (if any)
     if (widget.initial?.attachments != null) {
       for (final att in widget.initial!.attachments!) {
-        _attachments.add(
-          _AttachmentRow(
-            initialName: att.fileName,
-            initialUrl: att.fileUrl,
-          ),
+        final row = _AttachmentRow(
+          initialName: att.fileName,
+          initialUrl: att.fileUrl,
         );
+        row.pickedFileName = att.fileName;
+        _attachments.add(row);
       }
     }
   }
@@ -108,18 +172,577 @@ class _VendorDeviceRegisterDialogState
     _modelCtrl.dispose();
     _manufacturingCtrl.dispose();
     _versionCtrl.dispose();
+    _remarksCtrl.dispose();
     _datasheetNameCtrl.dispose();
     _datasheetUrlCtrl.dispose();
-
-    for (final r in _attachments) {
-      r.dispose();
+    for (final x in _attachments) {
+      x.dispose();
     }
-
     super.dispose();
   }
 
-  void _onCancel() {
-    Navigator.of(context).pop();
+  Widget _sectionHeader({
+    required String title,
+    String? subtitle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                if (subtitle != null && subtitle.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF6B7280),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldTitle({
+    required String title,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              color: Color(0xFF111827),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _dec(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kBtn, width: 1.2),
+      ),
+      isDense: true,
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    );
+  }
+
+  Widget _FieldBlock({
+    required LinearGradient iconGradient,
+    required String title,
+    required Widget field,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _fieldTitle(title: title),
+        SizedBox(height: 44, child: field),
+      ],
+    );
+  }
+
+  ButtonStyle _btn() => ElevatedButton.styleFrom(
+    backgroundColor: kBtn,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+  );
+
+  ButtonStyle _btnOutline() => OutlinedButton.styleFrom(
+    foregroundColor: Colors.white,
+    backgroundColor: kBtn,
+    side: const BorderSide(color: kBtn),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+  );
+
+  Widget _card({
+    required String title,
+    String? subtitle,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x08000000), blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader(
+            title: title,
+            subtitle: subtitle,
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDatasheet() async {
+    try {
+      setState(() => _uploadingDatasheet = true);
+
+      final result = await FilePicker.platform.pickFiles(withData: true);
+      if (result == null) {
+        setState(() => _uploadingDatasheet = false);
+        return;
+      }
+
+      final file = result.files.first;
+      setState(() {
+        _datasheetNameCtrl.text = file.name;
+        _datasheetUrlCtrl.text = file.name; // your current logic
+        _uploadingDatasheet = false;
+      });
+    } catch (e) {
+      setState(() => _uploadingDatasheet = false);
+      if (mounted) {
+        Helper.showOverlayErrorMessage(context, "Datasheet pick failed");
+      }
+    }
+  }
+
+  Future<void> _pickAttachment(_AttachmentRow row) async {
+    setState(() => row.isUploading = true);
+
+    final result = await FilePicker.platform.pickFiles(withData: true);
+    if (result == null) {
+      setState(() => row.isUploading = false);
+      return;
+    }
+
+    final file = result.files.first;
+    setState(() {
+      row.pickedFileName = file.name;
+      row.urlCtrl.text = file.name; // your current logic
+      if (row.nameCtrl.text.trim().isEmpty) row.nameCtrl.text = file.name;
+      row.isUploading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const helperTextStyle = TextStyle(fontSize: 12, color: Color(0xFF6B7280));
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 980),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                decoration: const BoxDecoration(color: Color(0xFF0B1020)),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: kBtn.withOpacity(.18),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.app_registration, color: kBtn, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isEdit ? "Update Vendor Device" : "Vendor Device Registration",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: .2,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      tooltip: "Close",
+                    ),
+                  ],
+                ),
+              ),
+
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(18),
+                  child: Form(
+                    key: _formKey,
+                    child: LayoutBuilder(
+                      builder: (ctx, c) {
+                        final twoCol = c.maxWidth >= 780;
+
+                        final basicInfo = _card(
+                          title: "Basic Information",
+                          subtitle: "Enter device details like name, model and version",
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _FieldBlock(
+                                      iconGradient: gPurple,
+                                      title: "Device Name",
+                                      field: TextFormField(
+                                        style: const TextStyle(fontSize: 12),
+                                        controller: _deviceNameCtrl,
+                                        decoration: _dec("Enter Device Name"),
+                                        validator: (v) => v!.trim().isEmpty
+                                            ? "Enter device name"
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _FieldBlock(
+                                      iconGradient: gTeal,
+                                      title: "Model",
+                                      field: TextFormField(
+                                        style: const TextStyle(fontSize: 12),
+                                        controller: _modelCtrl,
+                                        decoration: _dec("Enter Model"),
+                                        validator: (v) =>
+                                        v!.trim().isEmpty ? "Enter model" : null,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _FieldBlock(
+                                      iconGradient: gOrange,
+                                      title: "Manufacturing",
+                                      field: TextFormField(
+                                        style: const TextStyle(fontSize: 12),
+                                        controller: _manufacturingCtrl,
+                                        decoration: _dec("Enter Manufacturing"),
+                                        validator: (v) => v!.trim().isEmpty
+                                            ? "Enter manufacturing"
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _FieldBlock(
+                                      iconGradient: gPink,
+                                      title: "Version",
+                                      field: TextFormField(
+                                        style: const TextStyle(fontSize: 12),
+                                        controller: _versionCtrl,
+                                        decoration: _dec("Enter Version"),
+                                        validator: (v) => v!.trim().isEmpty
+                                            ? "Enter version"
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              _fieldTitle(
+                                title: "Remarks",
+                              ),
+                              TextFormField(
+                                style: const TextStyle(fontSize: 12),
+                                controller: _remarksCtrl,
+                                maxLines: 2,
+                                decoration: _dec("Enter Remarks"),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        final datasheet = _card(
+                          title: "Datasheet",
+                          subtitle: "Upload main datasheet for verification",
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _fieldTitle(
+                                      title: "Main Datasheet File",
+                                    ),
+                                  ),
+                                  _uploadingDatasheet
+                                      ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                      : OutlinedButton.icon(
+                                    style: _btnOutline(),
+                                    icon: const Icon(Icons.upload_file, size: 18),
+                                    label: const Text("Upload"),
+                                    onPressed: _pickDatasheet,
+                                  ),
+                                ],
+                              ),
+                              if (_datasheetNameCtrl.text.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    "Selected: ${_datasheetNameCtrl.text}",
+                                    style: helperTextStyle,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+
+                        final attachments = _card(
+                          title: "Other Attachments",
+                          subtitle: "Add certificates, images, documents (optional)",
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _fieldTitle(
+                                      title: "Attachment Files",
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    style: _btnOutline(),
+                                    icon: const Icon(Icons.add),
+                                    label: const Text("Add"),
+                                    onPressed: () => setState(
+                                          () => _attachments.add(_AttachmentRow()),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (_attachments.isEmpty)
+                                const Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text("No attachments added.", style: helperTextStyle),
+                                ),
+                              Column(
+                                children: List.generate(_attachments.length, (index) {
+                                  final row = _attachments[index];
+                                  return Container(
+                                    margin: const EdgeInsets.symmetric(vertical: 8),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF9FAFB),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              _fieldTitle(
+                                                title: "Attachment Name",
+                                              ),
+                                              SizedBox(
+                                                height: 44,
+                                                child: TextFormField(
+                                                  style: const TextStyle(fontSize: 12),
+                                                  controller: row.nameCtrl,
+                                                  decoration: _dec("Enter attachment title"),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 10),
+                                              Row(
+                                                children: [
+                                                  row.isUploading
+                                                      ? const SizedBox(
+                                                    height: 20,
+                                                    width: 20,
+                                                    child:
+                                                    CircularProgressIndicator(strokeWidth: 2),
+                                                  )
+                                                      : OutlinedButton.icon(
+                                                    style: _btnOutline(),
+                                                    icon: const Icon(Icons.upload_file),
+                                                    label: Text(row.pickedFileName == null
+                                                        ? "Upload"
+                                                        : "Change"),
+                                                    onPressed: () => _pickAttachment(row),
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                  if (row.pickedFileName != null)
+                                                    Expanded(
+                                                      child: Text(
+                                                        "Selected: ${row.pickedFileName}",
+                                                        style: helperTextStyle,
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_forever, color: Colors.red),
+                                          onPressed: () {
+                                            setState(() {
+                                              final rm = _attachments.removeAt(index);
+                                              rm.dispose();
+                                            });
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (twoCol) {
+                          return Column(
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: basicInfo),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        datasheet,
+                                        const SizedBox(height: 16),
+                                        attachments,
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            basicInfo,
+                            const SizedBox(height: 16),
+                            datasheet,
+                            const SizedBox(height: 16),
+                            attachments,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        "Fill all required details, then Save.",
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF323F60),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    TextButton(
+                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      style: TextButton.styleFrom(foregroundColor: Colors.black),
+                      child: const Text("Cancel"),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: _saving ? null : _onSave,
+                      icon: _saving
+                          ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                          : const Icon(Icons.save_rounded, size: 18),
+                      label: Text(_saving ? "Saving..." : "Save"),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kBtn,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _onSave() async {
@@ -127,575 +750,188 @@ class _VendorDeviceRegisterDialogState
 
     setState(() => _saving = true);
 
-    final List<DeviceAttachment> attachments = _attachments
-        .where((row) =>
-    row.nameCtrl.text.trim().isNotEmpty ||
-        row.urlCtrl.text.trim().isNotEmpty)
-        .map((row) => DeviceAttachment(
-        fileName: row.nameCtrl.text.trim(),
-        fileUrl: row.urlCtrl.text.trim(),
-      ),
-    ).toList();
-
-    final result = VendorDeviceRegistration(
-      deviceId: widget.initial?.deviceId,
-      deviceName: _deviceNameCtrl.text.trim(),
-      model: _modelCtrl.text.trim(),
-      manufacturing: _manufacturingCtrl.text.trim(),
-      version: _versionCtrl.text.trim(),
-      // Single datasheet URL (this is your "datasheet attachment")
-      dataSheetUrl: _datasheetUrlCtrl.text.trim().isEmpty
-          ? null
-          : _datasheetUrlCtrl.text.trim(),
-      attachments: attachments.isEmpty ? null : attachments,
-    );
-
-    Navigator.of(context).pop(result);
-  }
-
-  InputDecoration _dec(String label, {IconData? icon}) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(
-        fontSize: 13,
-      ),
-      prefixIcon: icon != null ? Icon(icon, size: 20) : null,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-      ),
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  // FILE PICK + UPLOAD for MAIN DATASHEET (single attachment)
-  // ─────────────────────────────────────────────
-
-  Future<void> _pickAndUploadDatasheet() async {
     try {
-      setState(() => _uploadingDatasheet = true);
+      final List<DeviceAttachment> attachments =
+      _attachments.map<DeviceAttachment?>((row) {
+        final picked = row.pickedFileName?.trim() ?? "";
+        final label = row.nameCtrl.text.trim();
+        if (picked.isEmpty && label.isEmpty) return null;
 
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: false,
-        withData: true,
+        return DeviceAttachment(
+          fileName: label.isNotEmpty ? label : picked,
+          fileUrl: picked,
+        );
+      }).whereType<DeviceAttachment>().toList();
+
+      final datasheetFilename = _datasheetUrlCtrl.text.trim();
+
+      final result = VendorDeviceRegistration(
+        deviceId: widget.initial?.deviceId ?? "0",
+        deviceName: _deviceNameCtrl.text.trim(),
+        model: _modelCtrl.text.trim(),
+        manufacturing: _manufacturingCtrl.text.trim(),
+        version: _versionCtrl.text.trim(),
+        dataSheetUrl: datasheetFilename,
+        requestedDate: "",
+        reviewedDate: "",
+        reviewedBy: "",
+        approvedDate: "",
+        approvedBy: "",
+        verifiedDate: "",
+        verifiedBy: "",
+        status: "",
+        rejectedDate: "",
+        rejectedBy: "",
+        remarks: _remarksCtrl.text.trim(),
+        isActive: true,
+        attachments: attachments.isEmpty ? null : attachments,
       );
 
-      if (result == null || result.files.isEmpty) {
-        setState(() => _uploadingDatasheet = false);
-        return;
-      }
+      final cfgNotifier = ref.read(VendorNotifier.notifier);
 
-      final file = result.files.first;
-      if (file.bytes == null) {
-        setState(() => _uploadingDatasheet = false);
-        return;
-      }
+      final raw = isEdit
+          ? await cfgNotifier.UpdateVendorDeviceRegis(result)
+          : await cfgNotifier.AddVendorDeviceRegis(result);
 
-      _pickedDatasheetName = file.name;
-
-      final url = await _uploadAttachmentToServer(file);
-
-      if (url != null && mounted) {
-        setState(() {
-          _datasheetNameCtrl.text = file.name;
-          _datasheetUrlCtrl.text = url;
-        });
-      }
-    } catch (e) {
-      debugPrint("Datasheet upload error: $e");
-    } finally {
-      if (mounted) setState(() => _uploadingDatasheet = false);
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  // FILE PICK + UPLOAD for ATTACHMENT ROWS (multiple attachments)
-  // ─────────────────────────────────────────────
-
-  Future<void> _pickAndUploadAttachment(_AttachmentRow row) async {
-    try {
-      setState(() => _uploadingAttachment = true);
-
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: false,
-        withData: true,
-      );
-
-      if (result == null || result.files.isEmpty) {
-        setState(() => _uploadingAttachment = false);
-        return;
-      }
-
-      final file = result.files.first;
-      if (file.bytes == null) {
-        setState(() => _uploadingAttachment = false);
-        return;
-      }
-
-      final url = await _uploadAttachmentToServer(file);
-
-      if (url != null && mounted) {
-        setState(() {
-          row.pickedFileName = file.name;
-          // If name is empty, fill with file name
-          if (row.nameCtrl.text.trim().isEmpty) {
-            row.nameCtrl.text = file.name;
+      final Map<String, dynamic>? response = switch (raw) {
+        Map<String, dynamic> m => m,
+        String s => () {
+          try {
+            return jsonDecode(s) as Map<String, dynamic>;
+          } catch (_) {
+            return null;
           }
-          row.urlCtrl.text = url;
-        });
+        }(),
+        _ => null,
+      };
+
+      if (response == null) {
+        if (!mounted) return;
+        Helper.showOverlayErrorMessage(context, "Invalid response");
+        return;
+      }
+
+      String _asString(dynamic v) => v?.toString() ?? "";
+
+      final dynamic data = response["Data"];
+      final String msg = switch (data) {
+        Map m => _asString(m["Msg"]),
+        _ => _asString(data),
+      };
+
+      if (!mounted) return;
+
+      if (msg.toLowerCase().contains("success")) {
+        await showLoginSuccessDialog(context);
+        Navigator.pop(context, result);
+      } else if (msg.toLowerCase().contains("already exists")) {
+        Helper.showOverlayErrorMessage(context, "Name already exists");
+      } else {
+        Helper.showOverlayErrorMessage(context, "Operation failed");
       }
     } catch (e) {
-      debugPrint("Attachment upload error: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
+      }
     } finally {
-      if (mounted) setState(() => _uploadingAttachment = false);
+      if (mounted) setState(() => _saving = false);
     }
   }
 
-  /// Change URL and response mapping as per your API.
-  Future<String?> _uploadAttachmentToServer(PlatformFile file) async {
-    // 🔹 Replace with your actual API URL
-    final uri = Uri.parse(
-      'https://your-api-domain.com/api/vendor/uploadAttachment', // TODO: change
+  Future<void> showLoginSuccessDialog(BuildContext context) {
+    return _showLoginDialog(
+      context: context,
+      type: LoginDialogType.success,
+      title: "Saved Successfully",
+      message: "",
+      primaryText: "Continue",
+      onPrimary: () {},
     );
-
-    final request = http.MultipartRequest('POST', uri);
-
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file', // field name expected by API
-        file.bytes!,
-        filename: file.name,
-      ),
-    );
-
-    final response = await request.send();
-
-    if (response.statusCode == 200) {
-      final body = await response.stream.bytesToString();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-
-      // 🔹 Change 'fileUrl' to whatever your API returns
-      return data['fileUrl'] as String?;
-    } else {
-      debugPrint('Upload failed: ${response.statusCode}');
-      return null;
-    }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const sectionTitleStyle = TextStyle(
-      fontWeight: FontWeight.bold,
-      fontSize: 16,
-    );
+  Future<void> _showLoginDialog({
+    required BuildContext context,
+    required LoginDialogType type,
+    required String title,
+    required String message,
+    required String primaryText,
+    required VoidCallback onPrimary,
+    String? secondaryText,
+    VoidCallback? onSecondary,
+    bool barrierDismissible = false,
+    String? smallDetail,
+  }) {
+    Color bg, fg;
+    IconData icon;
 
-    const fieldLabelStyle = TextStyle(
-      fontWeight: FontWeight.w600,
-      fontSize: 13,
-      color: Color(0xFF374151),
-    );
+    switch (type) {
+      case LoginDialogType.success:
+        bg = const Color(0xFFEFFAF1);
+        fg = const Color(0xFF16A34A);
+        icon = Icons.check_rounded;
+        break;
+      case LoginDialogType.failed:
+        bg = const Color(0xFFFEF2F2);
+        fg = const Color(0xFFDC2626);
+        icon = Icons.close_rounded;
+        break;
+      case LoginDialogType.error:
+        bg = const Color(0xFFFFF7ED);
+        fg = const Color(0xFFF59E0B);
+        icon = Icons.warning_rounded;
+        break;
+    }
 
-    const helperTextStyle = TextStyle(
-      fontSize: 12,
-      color: Colors.grey,
-    );
-
-    return AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      title: const Text(
-        'Vendor Device Registration',
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 18,
-        ),
-      ),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (_) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 60,
+              width: 60,
+              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              child: Icon(icon, color: fg, size: 38),
+            ),
+            const SizedBox(height: 16),
+            Text(title,
+                style:
+                const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            const SizedBox(height: 8),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.black54)),
+            const SizedBox(height: 20),
+            Row(
               children: [
-                const Text("Basic Information", style: sectionTitleStyle),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("Device Name", style: fieldLabelStyle),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _deviceNameCtrl,
-                            decoration: _dec(
-                              'Enter Device Name',
-                              icon: Icons.device_hub,
-                            ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Enter device name'
-                                : null,
-                          ),
-                        ],
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      onPrimary();
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kBtn,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("Model", style: fieldLabelStyle),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _modelCtrl,
-                            decoration: _dec(
-                              'Enter Model',
-                              icon: Icons.confirmation_num,
-                            ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Enter model'
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("Manufacturing", style: fieldLabelStyle),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _manufacturingCtrl,
-                            decoration: _dec(
-                              'Enter Manufacturing',
-                              icon: Icons.factory_outlined,
-                            ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Enter manufacturing'
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("Version", style: fieldLabelStyle),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _versionCtrl,
-                            decoration: _dec(
-                              'Enter Version',
-                              icon: Icons.tag_outlined,
-                            ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Enter version'
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                const Text("Datasheet (Attachment)", style: sectionTitleStyle),
-                const SizedBox(height: 8),
-                Card(
-                  elevation: 1.5,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.description_outlined),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Main Datasheet File',
-                              style: fieldLabelStyle,
-                            ),
-                            const Spacer(),
-                            _uploadingDatasheet
-                                ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
-                            )
-                                : OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: _yellowButtonColor,
-                                foregroundColor: Colors.black87,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 22,
-                                  vertical: 12,
-                                ),
-                                side: BorderSide(
-                                  color: _yellowButtonColor,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              onPressed: _pickAndUploadDatasheet,
-                              icon: const Icon(Icons.upload_file),
-                              label: Text(
-                                _pickedDatasheetName == null
-                                    ? 'Upload Datasheet'
-                                    : 'Change Datasheet',
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_pickedDatasheetName != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'Selected: $_pickedDatasheetName',
-                            style: helperTextStyle,
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text("Other Attachments", style: sectionTitleStyle),
-                const SizedBox(height: 8),
-                Card(
-                  elevation: 1.5,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.attachment),
-                            const SizedBox(width: 8),
-                            const Text(
-                              "Attachments",
-                              style: fieldLabelStyle,
-                            ),
-                            const Spacer(),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: _yellowButtonColor,
-                                foregroundColor: Colors.black87,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 22,
-                                  vertical: 12,
-                                ),
-                                side: BorderSide(
-                                  color: _yellowButtonColor,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              icon: const Icon(Icons.add,color: Colors.white,),
-                              label: const Text("Add Attachment",style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.white,
-                              ),),
-                              onPressed: () {
-                                setState(() {
-                                  _attachments.add(_AttachmentRow());
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        if (_attachments.isEmpty)
-                          const Text(
-                            "No attachments added.",
-                            style: helperTextStyle,
-                          ),
-
-                        if (_attachments.isNotEmpty)
-                          Column(
-                            children: List.generate(_attachments.length, (i) {
-                              final row = _attachments[i];
-                              return Container(
-                                margin:
-                                const EdgeInsets.symmetric(vertical: 6),
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.grey.shade100,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                      children: [
-                                        const Icon(
-                                          Icons.insert_drive_file,
-                                          color: Colors.blueGrey,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                            children: [
-                                              TextFormField(
-                                                controller: row.nameCtrl,
-                                                decoration: _dec(
-                                                  'Attachment Name',
-                                                  icon:
-                                                  Icons.text_fields_rounded,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              Row(
-                                                children: [
-                                                  if (row.pickedFileName != null)
-                                                    Padding(
-                                                      padding:
-                                                      const EdgeInsets.only(
-                                                          top: 4.0),
-                                                      child: Text(
-                                                        'Selected: ${row.pickedFileName}',
-                                                        style: helperTextStyle,
-                                                      ),
-                                                    ),
-                                                  _uploadingAttachment
-                                                      ? const SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                                  )
-                                                      : OutlinedButton.icon(
-                                                    style: OutlinedButton
-                                                        .styleFrom(
-                                                      backgroundColor:
-                                                      _yellowButtonColor,
-                                                      foregroundColor:
-                                                      Colors
-                                                          .black87,
-                                                      padding:
-                                                       EdgeInsets.symmetric(
-                                                        horizontal: 16,
-                                                        vertical: 10,
-                                                      ),
-                                                      side: BorderSide(
-                                                        color:
-                                                        _yellowButtonColor,
-                                                      ),
-                                                      shape:
-                                                      RoundedRectangleBorder(
-                                                        borderRadius:
-                                                        BorderRadius
-                                                            .circular(
-                                                            8),
-                                                      ),
-                                                    ),
-                                                    onPressed: () =>
-                                                        _pickAndUploadAttachment(
-                                                            row),
-                                                    icon: const Icon(
-                                                        Icons
-                                                            .upload_file,color: Colors.white,),
-                                                    label: Text(
-                                                      row.pickedFileName ==
-                                                          null
-                                                          ? 'Upload'
-                                                          : 'Change',style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: Colors.white,
-                                                    )
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.delete_forever,
-                                            color: Colors.red,
-                                          ),
-                                          onPressed: () {
-                                            setState(() {
-                                              final removed =
-                                              _attachments.removeAt(i);
-                                              removed.dispose();
-                                            });
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
-                          ),
-                      ],
-                    ),
+                    child: Text(primaryText),
                   ),
                 ),
               ],
-            ),
-          ),
+            )
+          ],
         ),
       ),
-      actionsPadding:
-      const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : _onCancel,
-          style: TextButton.styleFrom(
-            foregroundColor: Colors.grey[700],
-          ),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _saving ? null : _onSave,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-          child: _saving
-              ? const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-              : const Text('Save'),
-        ),
-      ],
     );
   }
+
 }

@@ -5,12 +5,6 @@
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
 
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
     This is a placeholder for base href that will be replaced by the value of
     the `--base-href` argument provided to `flutter build`.
   -->
@@ -18,7 +12,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="FIOT Digital Master Platform">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -33,6 +27,24 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+
+<!-- ✅ Firebase Messaging Service Worker Registration -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      // Use relative path so it works on GitHub Pages subpaths too
+      navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: './' })
+        .then((reg) => console.log('✅ FCM Service Worker registered:', reg.scope))
+        .catch((err) => console.error('❌ FCM Service Worker registration failed:', err));
+    });
+  }
+</script>
+
+<!-- ✅ Razorpay Checkout Script -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+<!-- ✅ Flutter bootstrap -->
+<script src="flutter_bootstrap.js" async></script>
+
 </body>
 </html>

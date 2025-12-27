@@ -6,6 +6,7 @@ class DeviceCost {
   double? price;
   double? tax;
   double? platformFee;
+  double? discount;
   List<Sharing>? sharing;
   ShippingInterval? shippingInterval;
   Warranty? warranty;
@@ -17,6 +18,7 @@ class DeviceCost {
     this.price,
     this.tax,
     this.platformFee,
+    this.discount,
     this.sharing,
     this.shippingInterval,
     this.warranty,
@@ -29,6 +31,7 @@ class DeviceCost {
     price: (json['Price'] as num?)?.toDouble(),
     tax: (json['Tax'] as num?)?.toDouble(),
     platformFee: (json['PlatformFee'] as num?)?.toDouble(),
+    discount: (json['Discount'] as num?)?.toDouble(),
     sharing: (json['Sharing'] as List<dynamic>?)
         ?.map((e) => Sharing.fromJson(e))
         .toList(),
@@ -47,6 +50,7 @@ class DeviceCost {
     'Price': price,
     'Tax': tax,
     'PlatformFee': platformFee,
+    'Discount': discount,
     'Sharing': sharing?.map((e) => e.toJson()).toList(),
     'ShippingInterval': shippingInterval?.toJson(),
     'Warrenty': warranty?.toJson(),

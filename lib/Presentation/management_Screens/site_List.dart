@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shimmer/shimmer.dart'; // 🆕 shimmer
 import '../../Helper/helper.dart';
 import '../../Models/Site/site_Model.dart';
 import '../../Riverpod/site_Notifier/site_Details.dart';
@@ -57,179 +58,183 @@ class _SitesListWebUIState extends ConsumerState<SitesListWebUI> {
   Widget build(BuildContext context) {
     final siteAsync = ref.watch(getSiteListNotifier(Helper.userId));
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Card(
-        elevation: 0.8,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(14.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Header (UI-only upgraded)
-              Row(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Sites',
-                        style: GoogleFonts.inter(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          color: const Color(0xFF0F172A),
-                        ),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC), // ← added background scaffold color
+      body: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Header (UI-only upgraded)
+            Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sites',
+                      style: GoogleFonts.inter(
+                        fontSize: 16.0, // ← made heading bigger
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                        color: const Color(0xFF0F172A),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'List of Sites on the platform',
-                        style: GoogleFonts.inter(
-                          color: const Color(0xFF64748B),
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'List of Sites on the platform',
+                      style: GoogleFonts.inter(
+                        color: const Color(0xFF64748B),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
                       ),
-                    ],
-                  ),
-                  SizedBox(width: 50),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 320,
-                        child: TextField(
-                          controller: _search,
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8)),
-                            hintText: 'Search Site Name...',
-                            hintStyle: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
-                            border: const OutlineInputBorder(
-                              borderSide: BorderSide(color: Color(0xFFE5E7EB)),
-                              borderRadius: BorderRadius.all(Radius.circular(8)),
-                            ),
-                            enabledBorder: const OutlineInputBorder(
-                              borderSide: BorderSide(color: Color(0xFFE5E7EB)),
-                              borderRadius: BorderRadius.all(Radius.circular(8)),
-                            ),
-                            focusedBorder: const OutlineInputBorder(
-                              borderSide: BorderSide(color: Color(0xFF2563EB)),
-                              borderRadius: BorderRadius.all(Radius.circular(8)),
-                            ),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 50),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 320,
+                      child: TextField(
+                        controller: _search,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8)),
+                          hintText: 'Search Site Name...',
+                          hintStyle: GoogleFonts.inter(color: const Color(0xFF94A3B8)),
+                          border: const OutlineInputBorder(
+                            borderSide: BorderSide(color: Color(0xFFE5E7EB)),
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
                           ),
-                          style: GoogleFonts.inter(color: const Color(0xFF0F172A)),
+                          enabledBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: Color(0xFFE5E7EB)),
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: Color(0xFF2563EB)),
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
                         ),
+                        style: GoogleFonts.inter(color: const Color(0xFF0F172A)),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
 
-              const SizedBox(height: 20),
+            const SizedBox(height: 20),
 
-              Expanded(
-                child: siteAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text('Failed to load sites: $e')),
-                  data: (sitedata) {
-                    final List<SiteModel> loaded = sitedata is List<SiteModel>
-                        ? sitedata
-                        : (sitedata as List).map((x) => x is SiteModel
-                        ? x
-                        : SiteModel.fromJson(Map<String, dynamic>.from(x))).toList();
+            Expanded(
+              child: siteAsync.when(
+                // 🆕 Shimmer loading grid that mirrors final card layout
+                loading: () {
+                  final cols = _calcCols(context);
+                  return _ShimmerGrid(controller: _scroll, cols: cols);
+                },
+                error: (e, _) => Center(child: Text('Failed to load sites: $e')),
+                data: (sitedata) {
+                  final List<SiteModel> loaded = sitedata is List<SiteModel>
+                      ? sitedata
+                      : (sitedata as List).map((x) => x is SiteModel
+                      ? x
+                      : SiteModel.fromJson(Map<String, dynamic>.from(x))).toList();
 
-                    // 🆕 Must update _allSites and apply filter on fresh data
-                    _allSites = loaded;
-                    _applyFilter(); // This calls setState and updates _filteredSites
+                  // 🆕 Must update _allSites and apply filter on fresh data
+                  _allSites = loaded;
+                  _applyFilter(); // This calls setState and updates _filteredSites
 
-                    final all = _filteredSites;
-                    final pageCount = all.isEmpty ? 1 : ((all.length - 1) ~/ _pageSize) + 1;
-                    final start = _pageIndex * _pageSize;
-                    final end = math.min(start + _pageSize, all.length);
-                    final slice = start < all.length ? all.sublist(start, end) : const <SiteModel>[];
+                  final all = _filteredSites;
+                  final pageCount = all.isEmpty ? 1 : ((all.length - 1) ~/ _pageSize) + 1;
+                  final start = _pageIndex * _pageSize;
+                  final end = math.min(start + _pageSize, all.length);
+                  final slice = start < all.length ? all.sublist(start, end) : const <SiteModel>[];
 
-                    if (slice.isEmpty) {
-                      return const _EmptyBox();
-                    }
+                  if (slice.isEmpty) {
+                    return const _EmptyBox();
+                  }
 
-                    // responsive columns (4 / 3 / 2)
-                    final w = MediaQuery.of(context).size.width;
-                    int cols = 4;
-                    if (w < 1400) cols = 4;
-                    if (w < 1000) cols = 2;
+                  final cols = _calcCols(context);
 
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: Scrollbar(
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: Scrollbar(
+                          controller: _scroll,
+                          thumbVisibility: true,
+                          child: GridView.builder(
                             controller: _scroll,
-                            thumbVisibility: true,
-                            child: GridView.builder(
-                              controller: _scroll,
-                              padding: const EdgeInsets.only(bottom: 8),
-                              itemCount: slice.length,
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisExtent: 176, // was ~152; give room for the new layout
-                                crossAxisSpacing: 16,
-                                mainAxisSpacing: 16,
-                              ),
-                              itemBuilder: (_, i) => _CompanyCard(site: slice[i]),
+                            padding: const EdgeInsets.only(bottom: 8),
+                            itemCount: slice.length,
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              mainAxisExtent: 176, // was ~152; give room for the new layout
+                              crossAxisSpacing: 16,
+                              mainAxisSpacing: 16,
                             ),
+                            itemBuilder: (_, i) => _CompanyCard(site: slice[i]),
                           ),
                         ),
-                        // Pagination bar (UI-only polish)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              '${start + 1}-${end} of ${all.length}', // 🆕 Show count
-                              style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF64748B), fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(width: 16),
+                      ),
+                      // Pagination bar (UI-only polish)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${start + 1}-$end of ${all.length}', // 🆕 Show count
+                            style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF64748B), fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(width: 16),
 
-                            const SizedBox(width: 6),
-                            // Only show page numbers if there are more than 1 page
-                            if (pageCount > 1) ...List.generate(pageCount, (i) {
-                              final sel = i == _pageIndex;
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 3),
-                                child: ChoiceChip(
-                                  label: Text(
-                                    '${i + 1}',
-                                    style: GoogleFonts.inter(
-                                      fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
-                                      color: sel ? Colors.white : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  selected: sel,
-                                  onSelected: (v) => setState(() => _pageIndex = i),
-                                  visualDensity: VisualDensity.compact,
-                                  selectedColor: const Color(0xFF2563EB),
-                                  backgroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    side: BorderSide(color: sel ? const Color(0xFF2563EB) : const Color(0xFFE5E7EB)),
+                          const SizedBox(width: 6),
+                          // Only show page numbers if there are more than 1 page
+                          if (pageCount > 1) ...List.generate(pageCount, (i) {
+                            final sel = i == _pageIndex;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: ChoiceChip(
+                                label: Text(
+                                  '${i + 1}',
+                                  style: GoogleFonts.inter(
+                                    fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                                    color: sel ? Colors.white : const Color(0xFF0F172A),
                                   ),
                                 ),
-                              );
-                            }),
-                            const SizedBox(width: 6),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                      ],
-                    );
-                  },
-                ),
+                                selected: sel,
+                                onSelected: (v) => setState(() => _pageIndex = i),
+                                visualDensity: VisualDensity.compact,
+                                selectedColor: const Color(0xFF2563EB),
+                                backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  side: BorderSide(color: sel ? const Color(0xFF2563EB) : const Color(0xFFE5E7EB)),
+                                ),
+                              ),
+                            );
+                          }),
+                          const SizedBox(width: 6),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  int _calcCols(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    int cols = 4;
+    if (w < 1400) cols = 4;
+    if (w < 1000) cols = 2;
+    return cols;
   }
 }
 
@@ -239,10 +244,9 @@ class _CompanyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
-    final name = (site.siteName ?? '').trim().isNotEmpty ? site.siteName.trim() : '—';
+    final name = (site.siteName ?? '').trim().isNotEmpty ? site.siteName!.trim() : '—';
     final addr = (site.siteAddress.district ?? '').trim().isNotEmpty
-        ? site.siteAddress.district.trim()
+        ? site.siteAddress.district!.trim()
         : '—';
 
     final rooms   = site.roomCount   ?? 0;
@@ -250,11 +254,6 @@ class _CompanyCard extends StatelessWidget {
     final active  = site.isActive ?? true;
 
     final accent = _accentFor(name);
-
-    final valueText      = active ? 'High value' : 'Low value';
-    final valueBg        = active ? const Color(0xFFEFFCF3) : const Color(0xFFFEF2F2);
-    final valueDot       = active ? const Color(0xFF16A34A) : const Color(0xFFEF4444);
-    final valueTextColor = active ? const Color(0xFF065F46) : const Color(0xFF7F1D1D);
 
     return Material(
       color: Colors.white,
@@ -291,20 +290,19 @@ class _CompanyCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Title
                         Text(
                           name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
-                            fontSize: 16,
+                            fontSize: 13,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.0,
                             color: const Color(0xFF0F172A),
                           ),
                         ),
                         const SizedBox(height: 2),
-                        // "Category" line (use your own label—here we show 'Location')
+                        // "Category" line
                         Text(
                           'Location',
                           style: GoogleFonts.inter(
@@ -321,7 +319,7 @@ class _CompanyCard extends StatelessWidget {
 
               const SizedBox(height: 10),
 
-              // Two info lines like the screenshot
+              // Two info lines
               Text(
                 addr == '—' ? '—' : 'Address · $addr',
                 maxLines: 1,
@@ -346,7 +344,7 @@ class _CompanyCard extends StatelessWidget {
 
               const Spacer(),
 
-              // Bottom row: value chip (left) + big purple number (right)
+              // Bottom row: big number
               Row(
                 children: [
                   RichText(
@@ -480,14 +478,14 @@ class _EmptyBox extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [Color(0xFFD8B4FE), Color(0xFFB39DFF)], // soft purple
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(color: Color(0x1A7C3AED), blurRadius: 10, offset: Offset(0, 4)),
                   ],
                 ),
@@ -512,7 +510,6 @@ class _EmptyBox extends StatelessWidget {
                   height: 1.25,
                 ),
               ),
-
             ],
           ),
         ),
@@ -521,6 +518,105 @@ class _EmptyBox extends StatelessWidget {
   }
 }
 
+/// ---------------------------------------------------------------------------
+/// Shimmer loading grid that matches card layout
+/// ---------------------------------------------------------------------------
+class _ShimmerGrid extends StatelessWidget {
+  const _ShimmerGrid({required this.controller, required this.cols, this.itemCount = 8});
+  final ScrollController controller;
+  final int cols;
+  final int itemCount;
 
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: controller,
+      thumbVisibility: true,
+      child: GridView.builder(
+        controller: controller,
+        padding: const EdgeInsets.only(bottom: 8),
+        itemCount: itemCount,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          mainAxisExtent: 176,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+        ),
+        itemBuilder: (_, __) => const _ShimmerCard(),
+      ),
+    );
+  }
+}
 
+class _ShimmerCard extends StatelessWidget {
+  const _ShimmerCard();
 
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer.fromColors(
+      baseColor: const Color(0xFFE5E7EB),
+      highlightColor: const Color(0xFFF3F4F6),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+          boxShadow: const [
+            BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 2)),
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // top row avatar + title lines
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // avatar box
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // title + subtitle
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(width: 180, height: 16),
+                      const SizedBox(height: 8),
+                      _bar(width: 80, height: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _bar(width: 200, height: 13),
+            const SizedBox(height: 6),
+            _bar(width: 160, height: 13),
+            const Spacer(),
+            _bar(width: 100, height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _bar({double width = double.infinity, double height = 12}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE5E7EB),
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+  }
+}

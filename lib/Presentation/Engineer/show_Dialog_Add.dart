@@ -1,16 +1,21 @@
-import 'dart:io' as io;
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Helper/helper.dart';
+import '../../Helper/image_Helper.dart';
 import '../../Models/Engineer/component_Model.dart';
-import '../../Riverpod/Images/image_upload.dart';
-import '../../Riverpod/engineer_Notifier/engineer_Add.dart';
 
 class AddComponentDialog extends ConsumerStatefulWidget {
-  const AddComponentDialog({super.key, required this.onSaved});
+  const AddComponentDialog({
+    super.key,
+    required this.onSaved,
+    this.initial,
+  });
+
   final VoidCallback onSaved;
+  final Component? initial;
 
   @override
   ConsumerState<AddComponentDialog> createState() => _AddComponentDialogState();
@@ -18,456 +23,566 @@ class AddComponentDialog extends ConsumerStatefulWidget {
 
 class _AddComponentDialogState extends ConsumerState<AddComponentDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _unitCtrl = TextEditingController();
-  final _chipCtrl = TextEditingController();
 
-  final List<String> _convertUnits = [];
-  Uint8List? _imageBytes;
-  String? _imageName;
+  final _nameCtrl = TextEditingController();
+  final _sensorUnitCtrl = TextEditingController();
+  final _convertCtrl = TextEditingController();
+
+  final FocusNode _convertFocus = FocusNode();
 
   bool _submitting = false;
 
-  static const double kFontSize = 13.0;
+  // Convert units list
+  final List<String> _convertUnits = [];
 
-  static const kLabelStyle = TextStyle(
-    fontSize: kFontSize,
-    fontWeight: FontWeight.w600,
-    color: Color(0xFF0F172A),
-  );
+  // Image selection (web-friendly)
+  Uint8List? _pickedBytes;
+  String? _pickedFileName;
 
-  static const kCellStyle = TextStyle(fontSize: kFontSize, color: Color(0xFF0F172A));
-  static const kHint = Color(0xFF64748B);
-  static const kHeaderBg = Color(0xFFF1F5F9);
+  // Existing image preview (if edit)
+  String? _existingImageIdOrUrl;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final c = widget.initial;
+    if (c != null) {
+      _nameCtrl.text = c.componentName ?? "";
+      _sensorUnitCtrl.text = c.sensorUnit ?? "";
+
+      // convertUnit might be List / String / dynamic
+      final cu = c.convertUnit;
+      if (cu is List) {
+        _convertUnits.addAll(cu.map((e) => e.toString()).where((e) => e.trim().isNotEmpty));
+      } else if (cu != null && cu.toString().trim().isNotEmpty) {
+        _convertUnits.add(cu.toString().trim());
+      }
+
+      // first image if exists
+      try {
+        if (c.imageUrl.isNotEmpty) {
+          _existingImageIdOrUrl = c.imageUrl.first.imgUrl;
+        }
+      } catch (_) {}
+    }
+  }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _unitCtrl.dispose();
-    _chipCtrl.dispose();
+    _sensorUnitCtrl.dispose();
+    _convertCtrl.dispose();
+    _convertFocus.dispose();
     super.dispose();
   }
 
-  Future<(Uint8List bytes, String filename)?> pickImageBytes() async {
-    final res = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-      withData: true, // web: needed; mobile: may still be null for large files
+  // ---------------- UI HELPERS ----------------
+
+  InputDecoration _fieldDeco({
+    required String hint,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(fontSize: 13),
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF0EA5E9), width: 1.2),
+      ),
     );
-    if (res == null || res.files.isEmpty) return null;
-
-    final file = res.files.first; // PlatformFile
-    final name = file.name;
-
-    _imageName = name;
-
-    if (file.bytes != null) {
-      return (file.bytes!, name);
-    }
-
-    if (!kIsWeb && file.path != null) {
-      final bytes = await io.File(file.path!).readAsBytes();
-      return (bytes, name);
-    }
-
-    return null;
   }
 
-  void _addChipFromCtrl() {
-    final raw = _chipCtrl.text.trim();
+  Widget _sectionTitle(String t) {
+    return Row(
+      children: [
+        Text(
+          t,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w900,
+            color: Color(0xFF0B1020),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _addConvertUnitFromInput() {
+    final raw = _convertCtrl.text.trim();
     if (raw.isEmpty) return;
-    final parts = raw.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty);
-    setState(() {
-      _convertUnits.addAll(parts);
-      _chipCtrl.clear();
-    });
+
+    // support comma separated
+    final parts = raw.split(RegExp(r"[,\n]")).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    bool added = false;
+
+    for (final p in parts) {
+      final exists = _convertUnits.any((x) => x.toLowerCase() == p.toLowerCase());
+      if (!exists) {
+        _convertUnits.add(p);
+        added = true;
+      }
+    }
+
+    if (added) {
+      setState(() {
+        _convertCtrl.clear();
+      });
+    }
   }
 
-  void _removeChip(int index) {
-    setState(() => _convertUnits.removeAt(index));
+  Future<void> _pickImage() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+        withData: true, // IMPORTANT for web
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first;
+      if (file.bytes == null) {
+        Helper.showOverlayErrorMessage(context, "Unable to read image bytes");
+        return;
+      }
+
+      setState(() {
+        _pickedBytes = file.bytes;
+        _pickedFileName = file.name;
+      });
+    } catch (e) {
+      Helper.showOverlayErrorMessage(context, "Image pick failed");
+      if (kDebugMode) print("pick image error: $e");
+    }
   }
+
+  Future<Uint8List?> _loadExistingImageBytes(String idOrUrl) async {
+    final s = idOrUrl.trim();
+    if (s.isEmpty) return null;
+
+    // If URL - we won't fetch bytes here (avoid CORS in web). Just show placeholder.
+    if (s.startsWith("http://") || s.startsWith("https://")) return null;
+
+    return await Base64ImageHelper.fetchImageBytesById(s);
+  }
+
+  // ---------------- SAVE ----------------
+
+  /*Future<void> _onSave() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_convertUnits.isEmpty) {
+      Helper.showOverlayErrorMessage(context, "Please add at least one Convert Unit");
+      _convertFocus.requestFocus();
+      return;
+    }
+
+    setState(() => _submitting = true);
+
+    try {
+      final name = _nameCtrl.text.trim();
+      final sensorUnit = _sensorUnitCtrl.text.trim();
+
+      // ✅ Build payload as per your model
+      // NOTE: update fields based on your Component model structure
+      final Component payload = Component(
+        componentId: widget.initial?.componentId ?? 0,
+        componentName: name,
+        sensorUnit: sensorUnit,
+        convertUnit: _convertUnits,
+        // imageUrl: ... depends on your backend upload workflow
+      );
+
+      // ✅ If your backend needs image upload first, do that here:
+      // - upload _pickedBytes
+      // - get imageId
+      // - assign into payload.imageUrl
+
+      // ✅ Call your notifier (replace with your actual method)
+      final notifier = ref.read(EngineerNotifier.notifier);
+
+      String res;
+      if (widget.initial == null) {
+        // res = await notifier.AddComponent(payload, imageBytes: _pickedBytes, fileName: _pickedFileName);
+        res = await notifier.AddComponent(payload); // <--- adjust to your method
+      } else {
+        // res = await notifier.UpdateComponent(payload, imageBytes: _pickedBytes, fileName: _pickedFileName);
+        res = await notifier.UpdateComponent(payload); // <--- adjust to your method
+      }
+
+      final m = res.toLowerCase();
+      if (m.contains("success")) {
+        widget.onSaved();
+        if (mounted) Navigator.of(context).pop(true);
+      } else {
+        Helper.showOverlayErrorMessage(context, res.isEmpty ? "Operation failed" : res);
+      }
+    } catch (e) {
+      Helper.showOverlayErrorMessage(context, "Something went wrong");
+      if (kDebugMode) print("save error: $e");
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }*/
 
   @override
   Widget build(BuildContext context) {
+    final isEdit = widget.initial != null;
+
     return Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Title bar
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: const BoxDecoration(
-                color: kHeaderBg,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.add_box_outlined, size: 20),
-                  const SizedBox(width: 8),
-                  const Text('Add Component', style: kLabelStyle),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Close',
-                  ),
-                ],
-              ),
-            ),
-
-            // Content
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Form(
-                key: _formKey,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                child: LayoutBuilder(
-                  builder: (context, c) {
-                    final isNarrow = c.maxWidth < 640;
-                    final colW = isNarrow ? double.infinity : (c.maxWidth - 16) / 2;
-
-                    return SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          // Row 1: Name + Sensor Unit
-                          Wrap(
-                            spacing: 16,
-                            runSpacing: 12,
-                            children: [
-                              SizedBox(
-                                width: colW,
-                                child: _LabeledField(
-                                  label: 'Component Name',
-                                  child: TextFormField(
-                                    controller: _nameCtrl,
-                                    style: kCellStyle,
-                                    decoration: _input('e.g. Temperature'),
-                                    validator: (v) => (v == null || v.trim().isEmpty)
-                                        ? 'Enter component name'
-                                        : null,
-                                    textInputAction: TextInputAction.next,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                width: colW,
-                                child: _LabeledField(
-                                  label: 'Sensor Unit',
-                                  child: TextFormField(
-                                    controller: _unitCtrl,
-                                    style: kCellStyle,
-                                    decoration: _input('e.g. °C, %RH'),
-                                    textInputAction: TextInputAction.next,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // Row 2: Convert Units + Image
-                          Wrap(
-                            spacing: 16,
-                            runSpacing: 12,
-                            children: [
-                              SizedBox(
-                                width: colW,
-                                child: _LabeledField(
-                                  label: 'Convert Unit(s)',
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: TextField(
-                                              controller: _chipCtrl,
-                                              style: kCellStyle,
-                                              decoration: _input('Type and press Enter or comma'),
-                                              onSubmitted: (_) => _addChipFromCtrl(),
-                                              onChanged: (v) {
-                                                if (v.endsWith(',')) _addChipFromCtrl();
-                                              },
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          OutlinedButton.icon(
-                                            onPressed: _addChipFromCtrl,
-                                            icon: const Icon(Icons.add, size: 18),
-                                            label: const Text('Add'),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 6,
-                                        children: _convertUnits.asMap().entries.map((e) {
-                                          final i = e.key;
-                                          final val = e.value;
-                                          return Chip(
-                                            label: Text(val, style: kCellStyle),
-                                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                                            visualDensity: VisualDensity.compact,
-                                            onDeleted: () => _removeChip(i),
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                width: colW,
-                                child: _LabeledField(
-                                  label: 'Image (optional)',
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          OutlinedButton.icon(
-                                            onPressed: _submitting ? null : pickImageBytes,
-                                            icon: const Icon(Icons.file_upload_outlined, size: 18),
-                                            label: const Text('Choose Image'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              _imageName ?? 'No file selected',
-                                              style: kCellStyle.copyWith(color: kHint),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      if (_imageBytes != null)
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(8),
-                                          child: Image.memory(
-                                            _imageBytes!,
-                                            width: 165,
-                                            height: 76,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          Row(
-                            children: [
-                              const Spacer(),
-                              TextButton(
-                                onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-                                child: const Text('Cancel'),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.icon(
-                                onPressed: _submitting
-                                    ? null
-                                    : () async {
-                                  if (!_validateForm()) return;
-
-                                  setState(() => _submitting = true);
-                                  try {
-                                    if (_imageBytes != null && _imageName != null) {
-                                      await _uploadImageThenSubmit(_imageBytes!.toList(), _imageName!, Helper.userId);
-                                    } else {
-                                      await _submit(); // no image
-                                    }
-                                  } finally {
-                                    if (mounted) setState(() => _submitting = false);
-                                  }
-                                },
-                                icon: _submitting
-                                    ? const SizedBox(
-                                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                    : const Icon(Icons.save_outlined),
-                                label: const Text('Save'),
-                              ),
-                            ],
-                          ),
-                        ],
+        constraints: const BoxConstraints(maxWidth: 980),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ---------------- HEADER ----------------
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0B1020),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0EA5E9).withOpacity(.18),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    );
-                  },
+                      child: const Icon(Icons.add_box_rounded, color: Color(0xFF0EA5E9), size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isEdit ? "Update Component" : "Add Component",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: .2,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      tooltip: "Close",
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+
+              // ---------------- BODY ----------------
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(18),
+                  child: Form(
+                    key: _formKey,
+                    child: LayoutBuilder(
+                      builder: (ctx, c) {
+                        final twoCol = c.maxWidth >= 760;
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // GRID
+                            if (twoCol)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: _leftFields()),
+                                  const SizedBox(width: 16),
+                                  Expanded(child: _rightFields()),
+                                ],
+                              )
+                            else ...[
+                              _leftFields(),
+                              const SizedBox(height: 16),
+                              _rightFields(),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+
+              // ---------------- FOOTER ACTIONS ----------------
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      "Fill component details. Use Convert Units as tags (press Enter or comma).",
+                      style: TextStyle(fontWeight: FontWeight.w700, color: Color(
+                          0xFF323F60),fontSize: 10),
+                    ),
+                    Spacer(),
+                    TextButton(
+                      onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+                      child: const Text("Cancel",style: TextStyle(color: Colors.black),),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: (){},
+                      icon: _submitting
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.save_rounded, size: 18),
+                      label: Text(_submitting ? "Saving..." : "Save"),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0EA5E9),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // ---------- validation ----------
-  bool _validateForm() {
-    final ok = _formKey.currentState?.validate() ?? false;
-    if (!ok) return false;
-
-    if (_convertUnits.any((e) => e.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Convert Unit list contains empty values. Remove them.')),
-      );
-      return false;
-    }
-
-    final set = _convertUnits.map((e) => e.trim().toLowerCase()).toSet();
-    if (set.length != _convertUnits.length) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Duplicate values in Convert Unit. Please remove duplicates.')),
-      );
-      return false;
-    }
-
-    // If image should be mandatory, uncomment this block:
-    // if (_imageBytes == null) {
-    //   ScaffoldMessenger.of(context).showSnackBar(
-    //     const SnackBar(content: Text('Please choose an image.')),
-    //   );
-    //   return false;
-    // }
-
-    return true;
-  }
-
-  // ---------- upload (bytes) then submit ----------
-  Future<void> _uploadImageThenSubmit(List<int> bytes, String filename, String userId) async {
-    try {
-      // Call your notifier -> must use MultipartFile.fromBytes in API layer (web-safe)
-      final result = await ref
-          .read(imageUploadNotifier.notifier)
-          .imageUploadBytes(bytes.toList(), filename, userId);
-
-      // Extract URL/userId regardless of return shape (Map or object)
-      final url = _extractUrl(result);
-      final uid = _extractUserId(result);
-
-      if (url == null || url.isEmpty) {
-        Helper.showOverlayErrorMessage(context, "Image upload failed.");
-        return;
-      }
-
-      Helper.userId = uid ?? Helper.userId;
-      Helper.profileImage = url;
-
-      Future.delayed(Duration(seconds: 10),(){
-         _submit();
-      });
-    } catch (e, s) {
-      debugPrint('Image upload exception: $e\n$s');
-      Helper.showOverlayErrorMessage(context, "Upload Failed");
-    }
-  }
-
-  // Try to read common shapes: object.url or map['Data']
-  String? _extractUrl(dynamic result) {
-    try {
-      // object with url getter
-      final v = (result as dynamic).url;
-      if (v is String && v.isNotEmpty) return v;
-    } catch (_) {}
-    try {
-      // map with Data
-      if (result is Map && result['Data'] is String) return result['Data'] as String;
-    } catch (_) {}
-    try {
-      // object.raw map
-      final raw = (result as dynamic).raw;
-      if (raw is Map && raw['Data'] is String) return raw['Data'] as String;
-    } catch (_) {}
-    return null;
-  }
-
-  String? _extractUserId(dynamic result) {
-    try {
-      final v = (result as dynamic).userId;
-      if (v != null) return v.toString();
-    } catch (_) {}
-    try {
-      if (result is Map && result['UserId'] != null) return result['UserId'].toString();
-    } catch (_) {}
-    try {
-      final raw = (result as dynamic).raw;
-      if (raw is Map && raw['UserId'] != null) return raw['UserId'].toString();
-    } catch (_) {}
-    return null;
-  }
-
-  // ---------- submit the component ----------
-  Future<void> _submit() async {
-    // if you want to re-check: if (!_validateForm()) return;
-
-    final req = Component(
-      componentId: 0,
-      componentName: _nameCtrl.text.trim(),
-      sensorUnit: _unitCtrl.text.trim(),
-      convertUnit: _convertUnits,
-      imageUrl: (Helper.profileImage.isEmpty)
-          ? <ImageUrl>[]
-          : <ImageUrl>[ImageUrl(imgUrl: Helper.profileImage)],
-    );
-
-    try {
-      final ok = await ref.read(EngineerNotifier.notifier).AddEngineerComponent(req);
-      if (!mounted) return;
-
-      if (ok == true) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Component added.')));
-        widget.onSaved();
-        Navigator.of(context).pop();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Save failed')));
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
-    }
-  }
-
-  // ---------- UI helpers ----------
-  InputDecoration _input(String hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: kCellStyle.copyWith(color: kHint),
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-  );
-}
-
-class _LabeledField extends StatelessWidget {
-  const _LabeledField({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  static const double kFontSize = 13.0;
-  static const kLabelStyle = TextStyle(
-    fontSize: kFontSize,
-    fontWeight: FontWeight.w600,
-    color: Color(0xFF0F172A),
-  );
-
-  @override
-  Widget build(BuildContext context) {
+  // ---------------- LEFT SIDE ----------------
+  Widget _leftFields() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: kLabelStyle),
-        const SizedBox(height: 6),
-        child,
+        _sectionTitle("Component Name"),
+        const SizedBox(height: 10),
+
+        TextFormField(
+          controller: _nameCtrl,
+          textInputAction: TextInputAction.next,
+          decoration: _fieldDeco(
+            hint: "e.g. Temperature",
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return "Component name is required";
+            if (v.trim().length < 2) return "Enter valid name";
+            return null;
+          },
+        ),
+
+        const SizedBox(height: 10),
+        _sectionTitle("Sensor Unit"),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _sensorUnitCtrl,
+          textInputAction: TextInputAction.next,
+          decoration: _fieldDeco(
+            //label: "Sensor Unit",
+            hint: "e.g. °C, %RH",
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return "Sensor unit is required";
+            return null;
+          },
+        ),
+
+        const SizedBox(height: 10),
+
+        _sectionTitle("Convert Units"),
+        const SizedBox(height: 10),
+
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _convertCtrl,
+                focusNode: _convertFocus,
+                decoration: _fieldDeco(
+                  //label: "Convert Unit(s)",
+                  hint: "Type and press Enter or comma",
+                ),
+                onSubmitted: (_) => _addConvertUnitFromInput(),
+                onChanged: (v) {
+                  // auto add on comma
+                  if (v.contains(",")) _addConvertUnitFromInput();
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 40,
+              child: FilledButton.icon(
+                onPressed: _submitting ? null : _addConvertUnitFromInput,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text("Add"),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0B1020),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            )
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: _convertUnits.isEmpty
+              ? const Text(
+            "No convert units added yet.",
+            style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700),
+          )
+              : Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _convertUnits.map((e) {
+              return Chip(
+                label: Text(e, style: const TextStyle(fontWeight: FontWeight.w800)),
+                backgroundColor: const Color(0xFFFFF7ED),
+                side: const BorderSide(color: Color(0xFF0EA5E9)),
+                deleteIcon: const Icon(Icons.close_rounded, size: 18),
+                onDeleted: _submitting
+                    ? null
+                    : () {
+                  setState(() => _convertUnits.remove(e));
+                },
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- RIGHT SIDE ----------------
+  Widget _rightFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle("Image"),
+        const SizedBox(height: 10),
+
+        // image box
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            color: Colors.white,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _pickedFileName?.isNotEmpty == true
+                          ? _pickedFileName!
+                          : (_existingImageIdOrUrl != null ? "Existing image" : "No image selected"),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    onPressed: _submitting ? null : _pickImage,
+                    icon: const Icon(Icons.upload_rounded, size: 18,color: Colors.white),
+                    label: const Text("Choose Image",style: TextStyle(color: Colors.white)),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Color(0xFF0EA5E9),
+                      side: const BorderSide(color: Color(0xFF0EA5E9),),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Preview area
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    color: const Color(0xFFF8FAFC),
+                    child: _pickedBytes != null
+                        ? Image.memory(_pickedBytes!, fit: BoxFit.contain)
+                        : (_existingImageIdOrUrl != null
+                        ? FutureBuilder<Uint8List?>(
+                      future: _loadExistingImageBytes(_existingImageIdOrUrl!),
+                      builder: (ctx, snap) {
+                        if (snap.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                        }
+                        if (snap.hasData && snap.data != null) {
+                          return Image.memory(snap.data!, fit: BoxFit.contain);
+                        }
+                        // URL or cannot load bytes
+                        return const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.image_not_supported_outlined, size: 40, color: Color(0xFF94A3B8)),
+                              SizedBox(height: 8),
+                              Text("Preview not available", style: TextStyle(color: Color(0xFF64748B))),
+                            ],
+                          ),
+                        );
+                      },
+                    )
+                        : const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.photo_outlined, size: 44, color: Color(0xFF94A3B8)),
+                          SizedBox(height: 8),
+                          Text("Upload a component image", style: TextStyle(color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    )),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+              const Text(
+                "Tip: Use clear PNG/JPG (recommended 512x512 or above).",
+                style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700, fontSize: 12.5),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

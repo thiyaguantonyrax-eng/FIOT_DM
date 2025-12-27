@@ -34,8 +34,14 @@ class EdgeDeviceModel {
   final String configType;
   final List<String> category;
   final bool isActive;
+  final bool Secure;
   final List<Component1> components;
   final String? group;
+  final double? Weight;
+  final String? Description;
+  final bool IsBest;
+  final bool IsTrending;
+  final String Broucher;
   final List<dynamic> environments;
   final String img;
 
@@ -46,10 +52,16 @@ class EdgeDeviceModel {
     required this.configType,
     required this.category,
     required this.isActive,
+    required this.Secure,
     required this.components,
     required this.group,
+    required this.Weight,
+    required this.Description,
     required this.environments,
     required this.img,
+    required this.IsBest,
+    required this.IsTrending,
+    required this.Broucher,
   });
 
   factory EdgeDeviceModel.fromJson(Map<String, dynamic> json) {
@@ -60,13 +72,19 @@ class EdgeDeviceModel {
       configType: json['ConfigType'] ?? '',
       category: List<String>.from(json['Category'] ?? []),
       isActive: json['IsActive'] ?? false,
+      Secure: json['IsSecure'] ?? false,
       components: (json['Components'] as List<dynamic>?)
           ?.map((e) => Component1.fromJson(e))
           .toList() ??
           [],
       group: json['Group'],
+      Weight: json['Weight'] ?? 0.0,
+      Description: json['Description'],
       environments: json['Environments'] ?? [],
       img: json['Img'] ?? '',
+      IsBest: json['IsBest'] ?? false,
+      IsTrending: json['IsTrending'] ?? false,
+      Broucher: json['Broucher'] ?? '',
     );
   }
 
@@ -78,10 +96,16 @@ class EdgeDeviceModel {
       'ConfigType': configType,
       'Category': category,
       'IsActive': isActive,
+      'IsSecure': Secure,
       'Components': components.map((e) => e.toJson()).toList(),
       'Group': group,
+      'Weight': Weight,
+      'Description': Description,
       'Environments': environments,
       'Img': img,
+      'IsBest': IsBest,
+      'IsTrending': IsTrending,
+      'Broucher': Broucher,
     };
   }
 }

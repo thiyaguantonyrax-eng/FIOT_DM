@@ -1,12 +1,10 @@
-// subcription_view.dart
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
-
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../Models/systemIntegrator/subscription_System_Integrator.dart';
@@ -20,312 +18,517 @@ class SubcriptionView extends ConsumerStatefulWidget {
 }
 
 class _SubcriptionViewState extends ConsumerState<SubcriptionView> {
-  // rows per page
-  int _rowsPerPage = 13;
-  final List<int> _availableRows = const [5, 8, 12, 20];
-
-  // data
-  List<SubscriptionData> _allSites = const [];
-  List<SubscriptionData> _filteredSites = const [];
-
-  // ui state
-  final TextEditingController _search = TextEditingController();
   final ScrollController _hCtrl = ScrollController();
   final ScrollController _vCtrl = ScrollController();
+  final TextEditingController _searchCtrl = TextEditingController();
 
+  List<SubscriptionData> _allSites = [];
+  List<SubscriptionData> _filteredSites = [];
+
+  int _rowsPerPage = 20;
   int _pageIndex = 0;
   int _animationStamp = 0;
 
-  // selection (global indices across pages)
+  final List<int> _availableRows = [5, 10, 20, 50];
   final Set<int> _selectedGlobalIndices = {};
 
+  final ScrollController _verticalController = ScrollController();
+  final ScrollController _horizontalController = ScrollController();
 
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(_applyFilter);
-  }
 
   @override
   void dispose() {
-    _search.removeListener(_applyFilter);
-    _search.dispose();
     _hCtrl.dispose();
     _vCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
-  void _applyFilter() {
-    final q = _search.text.trim().toLowerCase();
-    final data = q.isEmpty
-        ? _allSites
-        : _allSites.where((s) {
-      final mac = (s.macAddress ?? '').toLowerCase();
-      final order = (s.orderId ?? '').toLowerCase();
-      return mac.contains(q) || order.contains(q);
-    }).toList();
+  void _applySearch() {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    if (q.isEmpty) {
+      _filteredSites = List<SubscriptionData>.from(_allSites);
+    } else {
+      _filteredSites = _allSites.where((s) {
+        final mac = (s.macAddress ?? '').toLowerCase();
+        final order = (s.orderId ?? '').toLowerCase();
+        final price = (s.subscriptionPrice?.toString() ?? '').toLowerCase();
+        return mac.contains(q) || order.contains(q) || price.contains(q);
+      }).toList();
+    }
 
+    _pageIndex = 0;
+    _animationStamp++;
+    _selectedGlobalIndices.clear();
+  }
+
+  List<SubscriptionData> _pageItems() {
+    final start = _pageIndex * _rowsPerPage;
+    final end = math.min(start + _rowsPerPage, _filteredSites.length);
+    if (start >= _filteredSites.length) return [];
+    return _filteredSites.sublist(start, end);
+  }
+
+  void _goToPage(int page) {
     setState(() {
-      _filteredSites = data;
-      _pageIndex = 0;
+      _pageIndex = page;
       _animationStamp++;
       _selectedGlobalIndices.clear();
     });
   }
 
-  List<SubscriptionData> _pageItems() {
-    final start = _pageIndex * _rowsPerPage;
-    if (start >= _filteredSites.length) return const [];
-    final end = math.min(start + _rowsPerPage, _filteredSites.length);
-    return _filteredSites.sublist(start, end);
-  }
-
-  void _goToPage(int page) {
-    final maxPage = (_filteredSites.length / _rowsPerPage).ceil().clamp(1, 999999);
-    final newPage = page.clamp(0, maxPage - 1);
-    if (newPage != _pageIndex) {
-      setState(() {
-        _pageIndex = newPage;
-        _animationStamp++;
-        _selectedGlobalIndices.clear();
-      });
-    }
-  }
-
-  void _toggleSelectSingle(int globalIndex, bool? selected) {
-    setState(() {
-      if (selected == true) {
-        _selectedGlobalIndices.add(globalIndex);
-      } else {
-        _selectedGlobalIndices.remove(globalIndex);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
+
+    const kFontSize = 13.0;
+    const kCellStyle = TextStyle(fontSize: kFontSize, color: Color(0xFF0F172A));
+    const kCellStyle1 = TextStyle(fontSize: kFontSize, color: Colors.white);
+
+    const kHeaderTextStyle = TextStyle(
+      fontSize: kFontSize,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFF0F172A),
+    );
+
     final subscription = ref.watch(getSubscritionNotifier);
 
-    return subscription.when(
-      data: (subscripdata) {
-        final list = subscripdata ?? <SubscriptionData>[];
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: subscription.when(
+        data: (subscripdata) {
+          final list = subscripdata ?? <SubscriptionData>[];
 
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          if (!listEquals(list, _allSites)) {
-            setState(() {
-              _allSites = List<SubscriptionData>.from(list);
-              _filteredSites = List<SubscriptionData>.from(list);
-              _pageIndex = 0;
-              _animationStamp++;
-              _selectedGlobalIndices.clear();
-            });
+          // ───────────── Search + Filter ─────────────
+          final q = _searchCtrl.text.trim().toLowerCase();
+
+          final filtered = q.isEmpty
+              ? list
+              : list.where((s) {
+            // TODO: adjust to your actual field names
+            final mac = (s.macAddress ?? '').toLowerCase();
+            final orderId = (s.orderId ?? '').toLowerCase();
+            final priceStr = (s.subscriptionPrice ?? '').toString().toLowerCase();
+            final dateStr = (s.subscriptionDate ?? '').toString().toLowerCase();
+
+            return mac.contains(q) ||
+                orderId.contains(q) ||
+                priceStr.contains(q) ||
+                dateStr.contains(q);
+          }).toList();
+
+          final total = filtered.length;
+          final totalPages = (total / _rowsPerPage).ceil();
+
+          final currentPage =
+          totalPages == 0 ? 0 : _pageIndex.clamp(0, totalPages - 1);
+          if (currentPage != _pageIndex) {
+            _pageIndex = currentPage;
           }
-        });
 
-        final pageItems = _pageItems();
-        final startIndex = _pageIndex * _rowsPerPage;
-        final total = _filteredSites.length;
-        final endIndex = math.min(startIndex + pageItems.length, total);
+          final start = currentPage * _rowsPerPage;
+          final end = math.min(start + _rowsPerPage, total);
+          final pageItems = filtered.sublist(start, end);
 
-        // unified column widths (header & rows share these)
-        const double colSno = 72.0;   // S.NO
-        const double colMac = 260.0;  // MAC
-        const double colOrder = 380.0;// ORDER ID
-        const double colPrice = 160.0;// SUBSCRIPTION PRICE
-        const double colDate = 220.0; // SUBSCRIPTION DATE
-        const double colActions = 56.0; // action icon
-        const double minTableWidth =
-            colSno + colMac + colOrder + colPrice + colDate + colActions + 24;
+          return Column(
+            children: [
+              // ───────────── Header + Search ─────────────
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Row(
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Subscriptions',
+                          style: GoogleFonts.inter(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Track subscription orders linked to your devices.',
+                          style: GoogleFonts.inter(
+                            fontSize: 10,
+                            color: const Color(0xFF6B7280),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    SizedBox(
+                      width: 260,
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (_) {
+                          setState(() {
+                            _pageIndex = 0; // go back to first page on search
+                          });
+                        },
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            size: 18,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          hintText: 'Search mac, order id, price…',
+                          hintStyle: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: const Color(0xFF94A3B8),
+                          ),
+                          filled: true,
+                          fillColor: const Color(0xFFF9FAFB),
+                          border: _outline(),
+                          enabledBorder: _outline(),
+                          focusedBorder: _outline(blue: true),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                            horizontal: 10,
+                          ),
+                        ),
+                        style: GoogleFonts.inter(fontSize: 12),
+                      ),
+                    ),
+                    // If you want an "Add" button for subscriptions, you can add here
+                    // const SizedBox(width: 8),
+                    // _FilledBlueButton(...),
+                  ],
+                ),
+              ),
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final tableWidth = math.max(constraints.maxWidth, minTableWidth);
+              const SizedBox(height: 10),
 
-            return Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-
-                  buildSummaryCardsFrom(total),
-
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-                    child: _buildActionBar(total),
-                  ),
-
-                  // table
-                  Expanded(
-                    child: Scrollbar(
-                      controller: _hCtrl,
-                      thumbVisibility: true,
-                      child: SingleChildScrollView(
-                        controller: _hCtrl,
-                        scrollDirection: Axis.horizontal,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minWidth: minTableWidth, maxWidth: tableWidth),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
+              // ───────────── Table + Pagination (same pattern as Client Lists) ─────────────
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: Scrollbar(
+                            controller: _verticalController,
+                            thumbVisibility: true,
                             child: SingleChildScrollView(
-                              child: Column(
-                                children: [
-                                  _HeaderRow(
-                                    colSno: colSno,
-                                    colMac: colMac,
-                                    colOrder: colOrder,
-                                    colPrice: colPrice,
-                                    colDate: colDate,
-                                    colActions: colActions,
-                                  ),
-                                  ConstrainedBox(
+                              controller: _verticalController,
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Scrollbar(
+                                controller: _horizontalController,
+                                thumbVisibility: true,
+                                notificationPredicate: (notif) =>
+                                notif.metrics.axis == Axis.horizontal,
+                                child: SingleChildScrollView(
+                                  controller: _horizontalController,
+                                  scrollDirection: Axis.horizontal,
+                                  child: ConstrainedBox(
                                     constraints: BoxConstraints(
-                                      maxHeight: MediaQuery.of(context).size.height,
-                                      minHeight: MediaQuery.of(context).size.height,
+                                      minWidth: constraints.maxWidth,
                                     ),
-                                    child: Scrollbar(
-                                      controller: _vCtrl,
-                                      thumbVisibility: true,
-                                      child: ListView.separated(
-                                        controller: _vCtrl,
-                                        padding: const EdgeInsets.symmetric(vertical: 6),
-                                        itemCount: pageItems.length,
-                                        separatorBuilder: (_, __) =>
-                                        const Divider(height: 0, color: Color(0xFFEEF2F7)),
-                                        itemBuilder: (context, idx) {
-                                          final s = pageItems[idx];
-                                          final globalIndex = startIndex + idx;
-                                          final selected = _selectedGlobalIndices.contains(globalIndex);
-                                          return _AnimatedTableRow(
-                                            key: ValueKey('row_${_animationStamp}_$globalIndex'),
-                                            indexOnPage: idx,
-                                            globalIndex: globalIndex,
-                                            data: s,
-                                            colSno: colSno,
-                                            colMac: colMac,
-                                            colOrder: colOrder,
-                                            colPrice: colPrice,
-                                            colDate: colDate,
-                                            colActions: colActions,
-                                            selected: selected,
-                                          );
-                                        },
+                                    child: Theme(
+                                      data: Theme.of(context).copyWith(
+                                        dataTableTheme: const DataTableThemeData(
+                                          headingRowColor: WidgetStatePropertyAll(
+                                            Color(0xFF8B5CF6),
+                                          ),
+                                          headingRowHeight: 40,
+                                        ),
+                                      ),
+                                      child: DataTable(
+                                        headingTextStyle: kHeaderTextStyle,
+                                        dataTextStyle: kCellStyle,
+                                        columns: [
+                                          DataColumn(
+                                            label: Row(
+                                              children: const [
+                                                Icon(Icons.format_list_numbered, size: 18, color: Colors.white),
+                                                SizedBox(width: 6),
+                                                Text('S.No', style: kCellStyle1),
+                                              ],
+                                            ),
+                                          ),
+                                          DataColumn(
+                                            label: Row(
+                                              children: const [
+                                                Icon(Icons.memory_outlined, size: 18, color: Colors.white),
+                                                SizedBox(width: 6),
+                                                Text('MAC', style: kCellStyle1),
+                                              ],
+                                            ),
+                                          ),
+                                          DataColumn(
+                                            label: Row(
+                                              children: const [
+                                                Icon(Icons.receipt_long_outlined, size: 18, color: Colors.white),
+                                                SizedBox(width: 6),
+                                                Text('Order ID', style: kCellStyle1),
+                                              ],
+                                            ),
+                                          ),
+                                          DataColumn(
+                                            label: Row(
+                                              children: const [
+                                                Icon(Icons.currency_rupee_outlined, size: 18, color: Colors.white),
+                                                SizedBox(width: 6),
+                                                Text('Price', style: kCellStyle1),
+                                              ],
+                                            ),
+                                          ),
+                                          DataColumn(
+                                            label: Row(
+                                              children: const [
+                                                Icon(Icons.date_range_outlined, size: 18, color: Colors.white),
+                                                SizedBox(width: 6),
+                                                Text('Subscription Date', style: kCellStyle1),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        rows: List<DataRow>.generate(
+                                          pageItems.length, (rowIndex) {
+                                            final idx = start + rowIndex;
+                                            final s = pageItems[rowIndex];
+
+                                            final mac = s.macAddress ?? '—';
+                                            final orderId = s.orderId ?? '—';
+                                            final priceLabel = s.subscriptionPrice != null ? '${s.subscriptionPrice}' : '—';
+                                            final dateLabel = s.subscriptionDate ?? '—'; // format with DateFormat if DateTime
+
+                                            return DataRow.byIndex(
+                                              index: rowIndex,
+                                              cells: [
+                                                DataCell(
+                                                  SizedBox(
+                                                    width: 40,
+                                                    child: Text(
+                                                      '${idx + 1}',
+                                                      style: kCellStyle,
+                                                      overflow:
+                                                      TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  SizedBox(
+                                                    width: 200,
+                                                    child: Text(
+                                                      mac,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
+                                                      overflow:
+                                                      TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  SizedBox(
+                                                    width: 180,
+                                                    child: Text(
+                                                      orderId,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
+                                                      overflow:
+                                                      TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  SizedBox(
+                                                    width: 120,
+                                                    child: Text(
+                                                      priceLabel,
+                                                      style: kCellStyle,
+                                                      overflow:
+                                                      TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  SizedBox(
+                                                    width: 200,
+                                                    child: Text(
+                                                      dateLabel.toString(),
+                                                      style: kCellStyle,
+                                                      overflow:
+                                                      TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  _FooterBar(
-                                    startIndex: startIndex,
-                                    endIndex: endIndex,
-                                    total: total,
-                                    rowsPerPage: _rowsPerPage,
-                                    availableRows: _availableRows,
-                                    onRowsChanged: (v) {
-                                      setState(() {
-                                        _rowsPerPage = v;
-                                        _pageIndex = 0;
-                                        _animationStamp++;
-                                        _selectedGlobalIndices.clear();
-                                      });
-                                    },
-                                    onPrev: _pageIndex == 0 ? null : () => _goToPage(_pageIndex - 1),
-                                    onNext: (startIndex + pageItems.length) >= total
-                                        ? null
-                                        : () => _goToPage(_pageIndex + 1),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Failed to load: $e')),
-    );
-  }
 
-  Widget _buildActionBar(int total) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 320,
-          height: 44,
-          child: TextField(
-            controller: _search,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search, color: Colors.black45),
-              hintText: 'Search by MAC or Order ID',
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                        // Footer with range + Prev/Next (same as Client Lists)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: Color(0xFFE2E8F0)),
+                            ),
+                            color: Color(0xFFFCFCFD),
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                total == 0
+                                    ? '0 of 0'
+                                    : '${start + 1}–$end of $total',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: currentPage > 0
+                                    ? () => setState(() => _pageIndex -= 1)
+                                    : null,
+                                icon: const Icon(Icons.chevron_left),
+                                label: const Text(
+                                  'Prev',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              TextButton.icon(
+                                onPressed: currentPage < totalPages - 1
+                                    ? () => setState(() => _pageIndex += 1)
+                                    : null,
+                                icon: const Icon(Icons.chevron_right),
+                                label: const Text(
+                                  'Next',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF2563EB)),
-              ),
-            ),
-          ),
+            ],
+          );
+        },
+        loading: () => const Center(
+          child: CircularProgressIndicator(strokeWidth: 2),
         ),
-      ],
+        error: (e, _) => Center(
+          child: Text('Failed to load subscriptions: $e'),
+        ),
+      ),
     );
   }
 
-  Widget buildSummaryCardsFrom(int total) {
-    final cards = _buildSummaryData(total);
+  OutlineInputBorder _outline({bool blue = false}) => OutlineInputBorder(
+    borderSide: BorderSide(
+        color: blue ? const Color(0xFF2563EB) : const Color(0xFFE5E7EB)),
+    borderRadius: const BorderRadius.all(Radius.circular(8)),
+  );
 
+  /// Top page header (title + subtitle + search + Add button)
+  Widget _buildPageHeader(BuildContext context, int total) {
     return LayoutBuilder(
       builder: (context, c) {
-        final isNarrow = c.maxWidth < 900;
-        final crossAxisCount = isNarrow ? 1 : cards.length.clamp(1, 4);
+        final isNarrow = c.maxWidth < 720;
 
-        return Wrap(
-          runSpacing: 14,
-          spacing: 12,
-          children: List.generate(cards.length, (i) {
-            final card = cards[i];
-            final width = isNarrow ? c.maxWidth : (c.maxWidth - (12.0 * (crossAxisCount - 1))) / crossAxisCount;
-            return SizedBox(
-              width: width,
-              child: FadeInUp(
-                delay: Duration(milliseconds: 120 * i),
-                duration: const Duration(milliseconds: 650),
-                child: SummaryStatCard(data: card),
+        final titleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Subscription List',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.2,
+                color: Color(0xFF111827),
               ),
-            );
-          }),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Manage subscriptions linked to each client. Total: $total',
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF6B7280),
+              ),
+            ),
+          ],
+        );
+
+        final actions = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: isNarrow ? c.maxWidth : 320,
+              height: 40,
+              child: TextField(
+                controller: _searchCtrl,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  prefixIcon:
+                  const Icon(Icons.search, color: Colors.black45, size: 20),
+                  hintText: 'Search MAC, order ID…',
+                  hintStyle:
+                  const TextStyle(fontSize: 13, color: Colors.black45),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: const BorderSide(color: Color(0xFF7C3AED)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+
+        if (isNarrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleBlock,
+              const SizedBox(height: 14),
+              actions,
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: titleBlock),
+            const SizedBox(width: 24),
+            actions,
+          ],
         );
       },
     );
   }
-
-  List<SummaryCardData> _buildSummaryData(int total) => [
-    SummaryCardData(
-      title: 'Total Subscriptions',
-      count: total,
-      icon: Icons.subscriptions_rounded,
-      gradient: [Color(0xAA555555), Color(0x638F8E8E)],
-      backgroundImage: 'assets/images/img.png', // ⬅️ optional image
-    ),
-  ];
-
 }
 
 class SummaryCardData {
@@ -344,7 +547,8 @@ class SummaryCardData {
   });
 }
 
-
+// (You’re not currently using SummaryStatCard, but I left it here in case
+// you want stats later. You can safely remove this whole widget if unused.)
 class SummaryStatCard extends StatefulWidget {
   const SummaryStatCard({super.key, required this.data});
   final SummaryCardData data;
@@ -353,7 +557,8 @@ class SummaryStatCard extends StatefulWidget {
   State<SummaryStatCard> createState() => _SummaryStatCardState();
 }
 
-class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProviderStateMixin {
+class _SummaryStatCardState extends State<SummaryStatCard>
+    with SingleTickerProviderStateMixin {
   bool _hover = false;
   late final AnimationController _shineCtrl = AnimationController(
     vsync: this,
@@ -370,107 +575,42 @@ class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProv
   Widget build(BuildContext context) {
     final d = widget.data;
 
-    // lift + tilt on hover (web)
-    final lift = _hover ? 10.0 : 0.0;
-    final tilt = _hover ? 0.004 : 0.0; // small perspective
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.001)
-          ..rotateX(tilt)
-          ..rotateY(-tilt)
-          ..translate(0.0, -lift),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(_hover ? 0.18 : 0.10),
-              blurRadius: _hover ? 18 : 12,
-              offset: Offset(0, _hover ? 10 : 6),
+    return Row(
+      children: [
+        Container(
+          width: MediaQuery.sizeOf(context).width / 4,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                const Color(0xFF7A7DE8).withOpacity(.10),
+                const Color(0xFF7A7DE8).withOpacity(.6),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
           child: Stack(
             children: [
-              // Background image (optional)
-              if (d.backgroundImage != null)
-                Positioned.fill(
-                  child: Image.asset(
-                    d.backgroundImage!,
-                    fit: BoxFit.cover,
-                    color: Colors.white.withOpacity(0.06),
-                    colorBlendMode: BlendMode.srcATop,
-                  ),
-                ),
-
-              // Gradient overlay
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: d.gradient,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                ),
-              ),
-
-              // Subtle noise/shine sweep (first appear)
-              Positioned.fill(
-                child: AnimatedBuilder(
-                  animation: _shineCtrl,
-                  builder: (context, _) {
-                    final t = CurvedAnimation(parent: _shineCtrl, curve: Curves.easeOutCubic).value;
-                    final dx = -0.6 + 1.8 * t; // sweep across
-                    return FractionalTranslation(
-                      translation: Offset(dx, 0),
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Colors.white.withOpacity(0.00),
-                              Colors.white.withOpacity(0.20),
-                              Colors.white.withOpacity(0.00),
-                            ],
-                            stops: const [0.35, 0.5, 0.65],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // Content
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // icon bubble
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(_hover ? 0.28 : 0.22),
+                        color: Colors.black.withOpacity(_hover ? 0.28 : 0.22),
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white.withOpacity(0.28)),
+                        border: Border.all(
+                            color: Colors.black.withOpacity(0.28)),
                       ),
-                      child: Icon(d.icon, color: Colors.white, size: 30),
+                      child:
+                      Icon(d.icon, color: Colors.black, size: 30),
                     ),
                     const SizedBox(width: 12),
-                    // texts
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -482,7 +622,7 @@ class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProv
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: Colors.black,
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 0.2,
                               ),
@@ -492,12 +632,13 @@ class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProv
                           _AnimatedCounter(
                             target: d.count,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: Colors.black,
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
                               height: 1.0,
                             ),
-                            duration: const Duration(milliseconds: 900),
+                            duration:
+                            const Duration(milliseconds: 900),
                           ),
                         ],
                       ),
@@ -508,7 +649,8 @@ class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProv
             ],
           ),
         ),
-      ),
+        const Text(""),
+      ],
     );
   }
 }
@@ -539,9 +681,7 @@ class _AnimatedCounter extends StatelessWidget {
 
   String _format(double v) {
     final i = v.round();
-    // You can switch to intl if you prefer: NumberFormat.decimalPattern().format(i)
     final s = i.toString();
-    // quick thin-space thousands separator
     final buf = StringBuffer();
     for (int idx = 0; idx < s.length; idx++) {
       buf.write(s[idx]);
@@ -552,14 +692,11 @@ class _AnimatedCounter extends StatelessWidget {
   }
 }
 
-
 class _Tbl {
   static const hdr = TextStyle(
     fontSize: 12,
-    height: 1.0,
-    letterSpacing: .2,
-    fontWeight: FontWeight.w700,
-    color: Colors.white,
+    fontWeight: FontWeight.bold,
+    color: Colors.black,
   );
 
   static const cell = TextStyle(
@@ -602,58 +739,67 @@ class _HeaderRow extends StatelessWidget {
     required this.colOrder,
     required this.colPrice,
     required this.colDate,
-    required this.colActions,
   });
 
-  final double colSno, colMac, colOrder, colPrice, colDate, colActions;
+  final double colSno, colMac, colOrder, colPrice, colDate;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: Container(
-        height: 40,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xAA555555), Color(0x638F8E8E)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF9FAFB),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFE5E7EB)),
         ),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 8.0),
-          child: Row(
-            children: [
-              SizedBox(width: colSno,   child: const Text('S.NO', style: _Tbl.hdr)),
-              SizedBox(
-                width: colMac,
-                child: const Text('MAC', style: _Tbl.hdr, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-              SizedBox(
-                width: colOrder,
-                child:
-                const Text('ORDER ID', style: _Tbl.hdr, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-              SizedBox(
-                width: colPrice,
-                child: const Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('SUBSCRIPTION PRICE',
-                      style: _Tbl.hdr, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              SizedBox(
-                width: colDate,
-                child: const Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('SUBSCRIPTION DATE',
-                      style: _Tbl.hdr, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              SizedBox(width: colActions),
-            ],
+      ),
+      child: Row(
+        children: [
+          SizedBox(width: colSno, child: const Text('S.NO', style: _Tbl.hdr)),
+          SizedBox(
+            width: colMac,
+            child: const Text(
+              'MAC',
+              style: _Tbl.hdr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
+          SizedBox(
+            width: colOrder,
+            child: const Text(
+              'ORDER ID',
+              style: _Tbl.hdr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          SizedBox(
+            width: colPrice,
+            child: const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'SUBSCRIPTION PRICE',
+                style: _Tbl.hdr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: colDate,
+            child: const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'SUBSCRIPTION DATE',
+                style: _Tbl.hdr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -680,23 +826,50 @@ class _FooterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(12)),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           Text(
-            total == 0 ? 'No records' : 'Showing ${startIndex + 1} – $endIndex of $total',
-            style: TextStyle(fontSize: 13),
+            total == 0
+                ? 'No records'
+                : 'Showing ${startIndex + 1} – $endIndex of $total',
+            style: const TextStyle(fontSize: 13),
           ),
           const Spacer(),
-          const Text('Rows per page:',style: TextStyle(fontSize: 13),),
+          const Text(
+            'Rows per page:',
+            style: TextStyle(fontSize: 13),
+          ),
           const SizedBox(width: 8),
-          IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left), onPressed: onPrev),
-          Padding(
-            padding: const EdgeInsets.only(right: 20.0),
-            child: IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right), onPressed: onNext),
+          DropdownButton<int>(
+            value: rowsPerPage,
+            underline: const SizedBox.shrink(),
+            iconSize: 18,
+            items: availableRows
+                .map(
+                  (v) => DropdownMenuItem<int>(
+                value: v,
+                child: Text(
+                  '$v',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) onRowsChanged(v);
+            },
+          ),
+          const SizedBox(width: 16),
+          IconButton(
+            tooltip: 'Previous page',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: onPrev,
+          ),
+          IconButton(
+            tooltip: 'Next page',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: onNext,
           ),
         ],
       ),
@@ -715,14 +888,13 @@ class _AnimatedTableRow extends StatefulWidget {
     required this.colOrder,
     required this.colPrice,
     required this.colDate,
-    required this.colActions,
     required this.selected,
   });
 
   final int indexOnPage, globalIndex;
   final SubscriptionData data;
 
-  final double colSno, colMac, colOrder, colPrice, colDate, colActions;
+  final double colSno, colMac, colOrder, colPrice, colDate;
 
   final bool selected;
 
@@ -733,7 +905,10 @@ class _AnimatedTableRow extends StatefulWidget {
 class _AnimatedTableRowState extends State<_AnimatedTableRow> with SingleTickerProviderStateMixin {
   bool _hover = false;
 
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 320))..forward();
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  )..forward();
 
   @override
   void dispose() {
@@ -746,12 +921,18 @@ class _AnimatedTableRowState extends State<_AnimatedTableRow> with SingleTickerP
     final s = widget.data;
 
     final sn = '${widget.globalIndex + 1}';
-    final mac = (s.macAddress.trim().isNotEmpty ?? false) ? s.macAddress : '—';
-    final ord = (s.orderId.trim().isNotEmpty ?? false) ? s.orderId : '—';
+
+    final macRaw = (s.macAddress ?? '').trim();
+    final ordRaw = (s.orderId ?? '').trim();
+
+    final mac = macRaw.isEmpty ? '—' : macRaw;
+    final ord = ordRaw.isEmpty ? '—' : ordRaw;
+
     final prc = _Tbl.fmtPrice(s.subscriptionPrice);
     final date = _Tbl.fmtIso(s.subscriptionDate.toString());
 
-    final zebra = widget.indexOnPage.isEven ? const Color(0xFFFBFCFE) : Colors.white;
+    final zebra =
+    widget.indexOnPage.isEven ? const Color(0xFFFBFCFE) : Colors.white;
     final bg = widget.selected
         ? const Color(0xFFE6FFFA)
         : (_hover ? const Color(0xFFF1F5F9) : zebra);
@@ -764,35 +945,46 @@ class _AnimatedTableRowState extends State<_AnimatedTableRow> with SingleTickerP
         child: Material(
           color: bg,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                SizedBox(width: widget.colSno, child: Text(sn, style: _Tbl.cellRight)),
-
+                SizedBox(
+                  width: widget.colSno,
+                  child: Text(sn, style: _Tbl.cellRight),
+                ),
                 SizedBox(
                   width: widget.colMac,
                   child: Tooltip(
                     message: mac,
                     waitDuration: const Duration(milliseconds: 500),
-                    child: Text(mac, maxLines: 1, overflow: TextOverflow.fade, style: _Tbl.cell),
+                    child: Text(
+                      mac,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      style: _Tbl.cell,
+                    ),
                   ),
                 ),
-
                 SizedBox(
                   width: widget.colOrder,
                   child: Tooltip(
                     message: ord,
                     waitDuration: const Duration(milliseconds: 500),
-                    child: Text(ord, maxLines: 1, overflow: TextOverflow.fade, style: _Tbl.cell),
+                    child: Text(
+                      ord,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      style: _Tbl.cell,
+                    ),
                   ),
                 ),
-
                 SizedBox(
                   width: widget.colPrice,
                   child: Align(
                     alignment: Alignment.center,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: Colors.blue.shade50,
                         borderRadius: BorderRadius.circular(6),
@@ -808,20 +1000,20 @@ class _AnimatedTableRowState extends State<_AnimatedTableRow> with SingleTickerP
                     ),
                   ),
                 ),
-
                 SizedBox(
                   width: widget.colDate,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: Text(
                       date,
-                      style: date == '—' ? _Tbl.cellMuted : _Tbl.cellRight,
+                      style: date == '—'
+                          ? _Tbl.cellMuted
+                          : _Tbl.cellRight,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-
               ],
             ),
           ),
@@ -829,6 +1021,4 @@ class _AnimatedTableRowState extends State<_AnimatedTableRow> with SingleTickerP
       ),
     );
   }
-
-
 }

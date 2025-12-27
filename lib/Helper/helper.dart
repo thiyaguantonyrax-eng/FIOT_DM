@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 class Helper{
 
-  static String userId = "10";
+  static String userId = "";
   static String SiteId = "1";
   static String userName = "";
   static String userType = "";
@@ -19,9 +19,21 @@ class Helper{
   static String email = "";
   static int currentDevId = 0;
   static String Edgeid = "";
+  static int comID = 1;
   static String currentMacId = "";
   static int currentEdgeDevId = 0;
   static int systemIntegID = 0;
+  static String Engineerid = "";
+  static String role = "";
+  static String ProductName = "";
+  static String ProductDescription = "";
+  static int EdgeCostId = 0;
+  static String orderIdR = "";
+  static String oName = "";
+  static String oPhoneNo = "";
+
+  static List<String> threeColEdges = [];
+  static List<String> altTileEdges = [];
 
   static void showOverlaySuccessMessage(BuildContext context, String message) {
     final overlay = Overlay.of(context);
@@ -128,6 +140,7 @@ class Helper{
       overlayEntry.remove();
     });
   }
+
   static void showOverlayMessage(BuildContext context, String message) {
     final overlay = Overlay.of(context);
     final overlayEntry = OverlayEntry(
@@ -180,4 +193,5 @@ class Helper{
       overlayEntry.remove();
     });
   }
+
 }

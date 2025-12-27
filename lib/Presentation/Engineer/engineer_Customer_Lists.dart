@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_data_table/web_data_table.dart';
-
+import '../../Helper/animated_Loading.dart';
+import '../../Helper/image_Helper.dart';
 import '../../Models/User/getAllUser.dart';
 import '../../Riverpod/dashboard_notifier.dart';
 import '../../Helper/Route_Helper.dart';
+import 'package:flutter/foundation.dart';
 
 class BreadcrumbItem {
   final String label;
@@ -39,7 +41,7 @@ class BreadcrumbNav extends StatelessWidget {
       runSpacing: 6,
       children: List.generate(items.length, (i) {
         final item = items[i];
-        final isLast = i == items.length - 1;
+        final isLast = i == 0;
         final textColor = isLast ? activeColor : inactiveColor;
 
         final crumb = InkWell(
@@ -63,13 +65,12 @@ class BreadcrumbNav extends StatelessWidget {
           ),
         );
 
-        if (!isLast) {
+        if (isLast) {
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               crumb,
-              const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded,
+              Icon(Icons.chevron_left_rounded,
                   size: 18, color: inactiveColor),
             ],
           );
@@ -80,17 +81,14 @@ class BreadcrumbNav extends StatelessWidget {
   }
 }
 
-// =========================
-// ✅ USERS TABLE (ComponentTable UI Format)
-// =========================
-class AdminUserTableWeb extends ConsumerStatefulWidget {
-  const AdminUserTableWeb({super.key});
+class EngineerUserTableWeb extends ConsumerStatefulWidget {
+  const EngineerUserTableWeb({super.key});
 
   @override
-  ConsumerState<AdminUserTableWeb> createState() => _AdminUserTableWebState();
+  ConsumerState<EngineerUserTableWeb> createState() => _EngineerUserTableWebState();
 }
 
-class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
+class _EngineerUserTableWebState extends ConsumerState<EngineerUserTableWeb> {
   final ScrollController _verticalController = ScrollController();
   final ScrollController _horizontalController = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
@@ -100,7 +98,7 @@ class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
   bool _sortAscending = true;
   List<String>? _filterTexts;
   List<String> _selectedRowKeys = [];
-  int _rowsPerPage = 20;
+  int _rowsPerPage = 5;
 
   @override
   void dispose() {
@@ -148,41 +146,17 @@ class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
             ],
           ),
           const SizedBox(height: 10),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              InkWell(
-                onTap: () => _openAddDialog(context),
-                child: Container(
-                  height: 40,
-                  width: 180,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0EA5E9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add, color: Colors.white),
-                      SizedBox(width: 5),
-                      Text(
-                        "Add Integrator",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
           Expanded(
             child: asyncUsers.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children:  [
+                  Center(
+                    child: LoadingHelperload.loaderWidget(),
+                  ),
+                ],
+              ),
               error: (e, _) => Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text('Failed to load: $e', style: kCellStyle),
@@ -197,13 +171,12 @@ class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
                   final userName = (u.userName).trim();
                   final mobile = (u.mobileNo).trim();
                   final email = (u.emailId).trim();
+                  final IMG = (u.imageUrl).trim();
 
-                  // ✅ Primary key must be unique
-                  final pk = (u.userId ?? i).toString();
 
                   return {
-                    'pk': pk,
                     'sno': i + 1,
+                    'profile': IMG.isEmpty ? '—' : IMG,
                     'userName': userName.isEmpty ? '—' : userName,
                     'mobileNo': mobile.isEmpty ? '—' : _fmtMobile(mobile),
                     'emailId': email.isEmpty ? '—' : email,
@@ -334,14 +307,8 @@ class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
                                           dataRowHeight: 56,
                                           rowsPerPage: _rowsPerPage,
                                           source: WebDataTableSource(
-                                            sortColumnName: _sortColumnName,
-                                            sortAscending: _sortAscending,
                                             filterTexts: _filterTexts,
-                                            primaryKeyName: 'pk',
                                             selectedRowKeys: _selectedRowKeys,
-                                            onSelectRows: (keys) {
-                                              setState(() => _selectedRowKeys = keys);
-                                            },
                                             columns: [
                                               WebDataColumn(
                                                 name: 'sno',
@@ -359,6 +326,21 @@ class _AdminUserTableWebState extends ConsumerState<AdminUserTableWeb> {
                                                   ),
                                                 ),
                                                 filterText: (_) => '',
+                                              ),
+                                              WebDataColumn(
+                                                name: 'profile',
+                                                label: _headerCell(text: 'PROFILE IMAGE'),
+                                                sortable: true,
+                                                dataCell: (value) => DataCell(
+                                                  Align(
+                                                    alignment: Alignment.center,
+                                                    child: SizedBox(
+                                                      width: 88,
+                                                      child: ImageUrlsCell(urls: value, textStyle: kCellStyle),
+                                                    ),
+                                                  ),
+                                                ),
+                                                filterText: (v) => (v ?? '').toString(),
                                               ),
                                               WebDataColumn(
                                                 name: 'userName',
@@ -476,4 +458,66 @@ String _fmtMobile(String raw) {
     return '${s.substring(0, 5)} ${s.substring(5)}';
   }
   return raw;
+}
+
+class ImageUrlsCell extends StatelessWidget {
+  final String urls;
+  final TextStyle textStyle;
+  const ImageUrlsCell({super.key, required this.urls, required this.textStyle});
+
+  @override
+  Widget build(BuildContext context) {
+    if (urls.isEmpty) return Text('—', style: textStyle);
+
+    print("url===${urls}");
+
+    final url = urls.trim();
+    if (url.isEmpty) return Text('—', style: textStyle);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: 44,
+        width: 44,
+        child: FutureBuilder<Uint8List?>(
+          future: _getImageBytes(url),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 1.5)),
+              );
+            }
+
+            if (snapshot.hasData && snapshot.data != null) {
+              return Image.memory(
+                snapshot.data!,
+                height: 45,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              );
+            }
+
+            return const Icon(Icons.person, size: 30);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+Future<Uint8List?> _getImageBytes(dynamic imgValue) async {
+  if (imgValue == null) return null;
+
+  final imgStr = imgValue.toString().trim();
+  if (kDebugMode) {
+    print("imgStr ===> $imgStr");
+  }
+
+  // If it's already a URL, let Image.network handle elsewhere or return null.
+  if (imgStr.startsWith('http://') || imgStr.startsWith('https://')) {
+    return null;
+  }
+
+  // your helper: fetch by id/base64
+  return await Base64ImageHelper.fetchImageBytesById(imgStr);
 }

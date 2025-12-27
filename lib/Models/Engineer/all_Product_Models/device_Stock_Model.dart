@@ -1,5 +1,33 @@
 import 'dart:convert';
 
+class GetAllProductModelResponse {
+  final String jsonId;
+  final String userId;
+  final List<StockInsertModel> data;
+
+  GetAllProductModelResponse({
+    required this.jsonId,
+    required this.userId,
+    required this.data,
+  });
+
+  factory GetAllProductModelResponse.fromJson(Map<String, dynamic> json) {
+    return GetAllProductModelResponse(
+      jsonId: json["JsonId"] ?? "",
+      userId: json["UserId"] ?? "",
+      data: (json["Data"] as List<dynamic>)
+          .map((e) => StockInsertModel.fromJson(e))
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    "JsonId": jsonId,
+    "UserId": userId,
+    "Data": data.map((e) => e.toJson()).toList(),
+  };
+}
+
 class StockInsertModel {
   final int? productId;
   final int? edgeId;

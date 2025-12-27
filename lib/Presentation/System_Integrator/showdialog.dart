@@ -61,14 +61,17 @@ Future<T?> showAnimatedAssignUsersDialog<T>({
 }
 
 class AssignUsersDialog extends ConsumerStatefulWidget {
+
   final int integratorId;
   const AssignUsersDialog({Key? key, required this.integratorId}) : super(key: key);
 
   @override
   _AssignUsersDialogState createState() => _AssignUsersDialogState();
+
 }
 
 class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
+
   final TextEditingController _mobileController = TextEditingController();
   bool _isFetching = false;
   bool _isSubmitting = false;
@@ -98,7 +101,7 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
 
       final dio = Dio();
       final response = await dio.get(
-        'http://192.168.1.71:5001/FIOT_Gateway/User/GetUserByMobile',
+        'http://iot.ssmsportal.com:5304/FIOT_Gateway/User/GetUserByMobile',
         queryParameters: {'MobileNo': mobile},
       );
 
@@ -132,11 +135,16 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
 
   Future<void> _submitAssignment() async {
     if (_fetchedUser == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fetch a user first.')));
+      // Use maybeOf to avoid throwing if no Scaffold is in the tree
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Fetch a user first.')),
+      );
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    if (mounted) {
+      setState(() => _isSubmitting = true);
+    }
 
     try {
       final now = DateTime.now();
@@ -146,7 +154,7 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
           createdDate: now,
           updatedDate: now,
           assignDate: now,
-        )
+        ),
       ];
 
       final payload = ClientAssign(
@@ -156,15 +164,21 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
         isActive: true,
       );
 
-      // call your notifier (keeps your existing behavior)
-      final responseString = await ref.read(SystemIntegConfigNotifier.notifier).AddSystemConfig(payload);
+      // ---- Await the network call ----
+      final responseString = await ref
+          .read(SystemIntegConfigNotifier.notifier)
+          .AddSystemConfig(payload);
 
+      // If the widget was disposed while waiting, bail out
+      if (!mounted) return;
+
+      // ---- Decode safely ----
       dynamic response;
       try {
         response = json.decode(responseString);
       } catch (e) {
         response = null;
-        print("Exception during decode : $e");
+        debugPrint("Exception during decode: $e");
       }
 
       if (response != null && response['Data'] != null) {
@@ -172,39 +186,56 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
           Helper.userId = response['UserId'].toString();
         }
 
-        final msg = response['Data']['Msg']?.toString() ?? '';
+        final rawMsg = response['Data']['Msg']?.toString() ?? '';
+        final msg = rawMsg.toLowerCase();
 
         if (msg.contains("wrong")) {
-          showSomethingWentWrongDialog(context, detail: "Please Try Again");
-          await Future.delayed(Duration(seconds: 1));
+          await showSomethingWentWrongDialog(context, detail: "Please try again");
+          if (!mounted) return;
           refresh();
-        } else if (msg.contains("Successfully")) {
-          Navigator.pop(context);
-          showLoginSuccessDialog(context);
-          await Future.delayed(Duration(seconds: 1));
+        } else if (msg.contains("successfully")) {
+          Future.delayed(Duration(seconds: 1),(){
+            Navigator.of(context).pop(true);
+          });
+          await showLoginSuccessDialog(context);
+          if (!mounted) return;
           refresh();
         } else if (msg.contains("already exists")) {
-          Helper.showOverlaySuccessMessage(context, "Configuration same name already exists");
-          await Future.delayed(Duration(seconds: 1));
+          Helper.showOverlaySuccessMessage(
+            context,
+            "Configuration with the same name already exists",
+          );
+          if (!mounted) return;
           refresh();
         } else {
-          showLoginFailedDialog(context);
-          await Future.delayed(Duration(seconds: 1));
+          await showLoginFailedDialog(context);
+          if (!mounted) return;
           refresh();
         }
+
+        final nav = Navigator.of(context, rootNavigator: true);
+        if (nav.canPop()) {
+          nav.pop(true);
+        }
       } else {
+
         Helper.showOverlayErrorMessage(context, "Request failed.");
       }
-    } catch (e) {
-      print("Exception during AddAlertConfig: $e");
-      Helper.showOverlayErrorMessage(context, "Something went wrong. Try again.");
+    } catch (e, st) {
+      debugPrint("Exception during AddSystemConfig: $e\n$st");
+      if (mounted) {
+        Helper.showOverlayErrorMessage(context, "Something went wrong. Try again.");
+      }
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
   void refresh() async {
-    return await ref.refresh(getSystemIntegratorByIdNotifier(Helper.userId));
+    //return await ref.refresh(getSystemIntegratorByIdNotifier(Helper.Engineerid));
+    return await ref.refresh(getSystemIntegratorAllNotifier);
   }
 
   Future<void> showLoginFailedDialog(BuildContext context) {
@@ -361,11 +392,12 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
 
     return Dialog(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero, // 👈 removes radius
+        borderRadius: BorderRadius.all(Radius.circular(12)), // 👈 removes radius
       ),
       child: Container(
         width: 520,
         padding: EdgeInsets.all(16),
+        color: Colors.white,
         constraints: BoxConstraints(maxHeight: 420),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -431,6 +463,7 @@ class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
                       Icon(Icons.email, size: 16),
                       SizedBox(width: 6),
                       Text(_fetchedUser!.email.isNotEmpty ? _fetchedUser!.email : '—'),
+                      Text(_fetchedUser!.id.toString()),
                     ]),
                     SizedBox(height: 8),
                     Text('Active: ${_fetchedUser!.isActive ? 'Yes' : 'No'}'),

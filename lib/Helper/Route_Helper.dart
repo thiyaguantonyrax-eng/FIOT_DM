@@ -6,6 +6,7 @@ class Routes {
   static const String signUpDetails = '/signUpDetails';
   static const String signUpGoogle = '/signUpGoogle';
   static const String dashboard = '/dashboard';
+  static const String vendor = '/vendor';
   static const String memberLogin = '/memberLogin';
   static const String forgotPassword = '/forgotPassword';
   static const String forgotPasswordOtp = '/forgotPasswordOtp';
@@ -14,4 +15,5 @@ class Routes {
   static const String systemIntegrator = '/systemIntegrator';
   static const String engineer = '/engineer';
   static const String admin = '/admin';
+  static const String engineerSI = '/engineerSI';
 }

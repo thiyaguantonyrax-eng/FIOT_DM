@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import '../../Models/systemIntegrator/client_Registration.dart';
 import '../../Models/systemIntegrator/system_Integrator_Assign.dart';
+import '../../Models/systemIntegrator/system_Integrator_Registation_Model.dart';
 import '../../Models/systemIntegrator/system_Integrator_Registration.dart';
 import '../../Services/api_service.dart';
 
@@ -29,7 +30,7 @@ class SystemConfigProvider extends StateNotifier<UserState> {
     return data.toString();
   }
 
-  SystemIntegratorRegister(Integrator systemconfigregis) async {
+  SystemIntegratorRegister(SystemIntegratorPost systemconfigregis) async {
     state = _loading();
     final data = await ref.read(apiProvider).SystemConfigRegister(Alertconfig: systemconfigregis);
 
@@ -57,9 +58,9 @@ class SystemConfigProvider extends StateNotifier<UserState> {
     return data.toString();
   }
 
-/*  EditAlarmConfig(EventAlarm alertconfig) async {
+  SystemIntegratorUpdate(SystemIntegratorPost alertconfig) async {
     state = _loading();
-    final data = await ref.read(apiProvider).EditAlarmConfigdevice(Alertconfig: alertconfig);
+    final data = await ref.read(apiProvider).SystemIntegratorUpdate(Alertconfig: alertconfig);
 
     print("SITE DATA == ${data}");
 
@@ -71,9 +72,9 @@ class SystemConfigProvider extends StateNotifier<UserState> {
     return data.toString();
   }
 
-  DeleteAlarm() async {
+  DeleteIntegrator(int id) async {
     state = _loading();
-    final data = await ref.read(apiProvider).DeleteAlarmdevice();
+    final data = await ref.read(apiProvider).SystemIntegratorDelete(integid:id);
     print("SITE DATA == ${data}");
     if (data != null) {
       state = _dataState(data.toString());
@@ -81,7 +82,19 @@ class SystemConfigProvider extends StateNotifier<UserState> {
       state = _errorState('Timeout');
     }
     return data.toString();
-  }*/
+  }
+
+  DeleteAssignClient(String id) async {
+    state = _loading();
+    final data = await ref.read(apiProvider).ClientAssignDelete(integid:id);
+    print("SITE DATA == ${data}");
+    if (data != null) {
+      state = _dataState(data.toString());
+    } else if (data == null) {
+      state = _errorState('Timeout');
+    }
+    return data.toString();
+  }
 
   UserState _dataState(String entity) {
     return UserState(false, AsyncData(entity), '');

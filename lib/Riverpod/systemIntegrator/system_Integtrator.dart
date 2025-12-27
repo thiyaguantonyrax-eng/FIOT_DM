@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../Models/systemIntegrator/integrator_Model.dart';
 import '../../Models/systemIntegrator/subscription_System_Integrator.dart';
 import '../../Models/systemIntegrator/system_Integrator_Dashboard.dart';
 import '../../Models/systemIntegrator/system_Integrator_Model.dart';
@@ -8,8 +9,12 @@ final getSystemIntegratorNotifier = FutureProvider.family<List<IntegratorData>,i
   return await ref.read(apiProvider).getSystemIntegrator(systemInteg:id);
 });
 
-final getSystemIntegratorAllNotifier = FutureProvider<List<IntegratorData>>((ref) async {
+final getSystemIntegratorAllNotifier = FutureProvider<List<SystemIntegratorModel>>((ref) async {
   return await ref.read(apiProvider).getSystemIntegratorAll();
+});
+
+final getSystemIntegratorByEngineerNotifier = FutureProvider.family<List<SystemIntegratorModel>,int>((ref,id) async {
+  return await ref.read(apiProvider).getSystemIntegratorEngineer(integratorid:id);
 });
 
 final getSystemIntegratorDashboard = FutureProvider.family<DashboardSummaryResponse,int>((ref,id) async {

@@ -8,14 +8,14 @@ import 'package:intl/intl.dart';
 import '../../Models/systemIntegrator/subscription_System_Integrator.dart';
 import '../../Riverpod/systemIntegrator/system_Integtrator.dart';
 
-class SubcriptionView extends ConsumerStatefulWidget {
-  const SubcriptionView({super.key});
+class SubcriptionViewAll extends ConsumerStatefulWidget {
+  const SubcriptionViewAll({super.key});
 
   @override
-  ConsumerState<SubcriptionView> createState() => _SubcriptionViewState();
+  ConsumerState<SubcriptionViewAll> createState() => _SubcriptionViewAllState();
 }
 
-class _SubcriptionViewState extends ConsumerState<SubcriptionView> {
+class _SubcriptionViewAllState extends ConsumerState<SubcriptionViewAll> {
   // rows per page
   int _rowsPerPage = 13;
   final List<int> _availableRows = const [5, 8, 12, 20];
@@ -91,7 +91,7 @@ class _SubcriptionViewState extends ConsumerState<SubcriptionView> {
 
     return subscription.when(
       data: (subscripdata) {
-        final list = subscripdata ?? <SubscriptionData>[];
+        final list = subscripdata;
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -111,15 +111,13 @@ class _SubcriptionViewState extends ConsumerState<SubcriptionView> {
         final total = _filteredSites.length;
         final endIndex = math.min(startIndex + pageItems.length, total);
 
-        // unified column widths (header & rows share these)
         const double colSno = 72.0;   // S.NO
-        const double colMac = 260.0;  // MAC
-        const double colOrder = 380.0;// ORDER ID
+        const double colMac = 200.0;  // MAC
+        const double colOrder = 300.0;// ORDER ID
         const double colPrice = 160.0;// SUBSCRIPTION PRICE
         const double colDate = 220.0; // SUBSCRIPTION DATE
         const double colActions = 56.0; // action icon
-        const double minTableWidth =
-            colSno + colMac + colOrder + colPrice + colDate + colActions + 24;
+        const double minTableWidth = colSno + colMac + colOrder + colPrice + colDate + colActions + 24;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -304,7 +302,7 @@ class _SubcriptionViewState extends ConsumerState<SubcriptionView> {
       title: 'Total Subscriptions',
       count: total,
       icon: Icons.subscriptions_rounded,
-      gradient:[Color(0xFF4B5563), Color(0x334B5563)],
+      gradient:[Color(0xFF38BDF8), Color(0xFF7FC6E4)],
       backgroundImage: 'assets/images/img.png', // ⬅️ optional image
     ),
   ];
@@ -371,7 +369,7 @@ class _SummaryStatCardState extends State<SummaryStatCard> with SingleTickerProv
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(_hover ? 0.18 : 0.10),
+              color: Color(0xFF38BDF8).withOpacity(_hover ? 0.18 : 0.10),
               blurRadius: _hover ? 18 : 12,
               offset: Offset(0, _hover ? 10 : 6),
             ),
@@ -596,7 +594,7 @@ class _HeaderRow extends StatelessWidget {
         height: 40,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors:[Color(0xFF4B5563), Color(0x334B5563)],
+            colors:[Color(0xFF38BDF8), Color(0xFF75C7F1)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),

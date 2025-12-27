@@ -8,6 +8,7 @@ class Integrator {
   final bool isActive;
   final bool isOtpSent;
   final String imageUrl;
+  final String Createdby;
   final List<int> groups;
   final String mobileKey;
 
@@ -21,6 +22,7 @@ class Integrator {
     required this.isActive,
     required this.isOtpSent,
     required this.imageUrl,
+    required this.Createdby,
     required this.groups,
     required this.mobileKey,
   });
@@ -36,10 +38,8 @@ class Integrator {
       isActive: json['IsActive'] ?? false,
       isOtpSent: json['IsOtpSent'] ?? false,
       imageUrl: json['ImageUrl'] ?? '',
-      groups: (json['Groups'] as List<dynamic>?)
-          ?.map((e) => e as int)
-          .toList() ??
-          [],
+      Createdby: json['Createdby'] ?? '',
+      groups: (json['Groups'] as List<dynamic>?)?.map((e) => e as int).toList() ?? [],
       mobileKey: json['MobileKey'] ?? '',
     );
   }
@@ -55,6 +55,7 @@ class Integrator {
       'IsActive': isActive,
       'IsOtpSent': isOtpSent,
       'ImageUrl': imageUrl,
+      'Createdby': Createdby,
       'Groups': groups,
       'MobileKey': mobileKey,
     };

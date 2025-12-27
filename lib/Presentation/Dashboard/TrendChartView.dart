@@ -27,21 +27,48 @@ class _TrendChartViewState extends ConsumerState<TrendChartView> {
 
   @override
   Widget build(BuildContext context) {
-    final key = "$trendFlg#$cDate#${Helper.currentMacId}#${Helper.Edgeid}";
+    final key =
+        "$trendFlg#$cDate#${Helper.currentMacId}#${Helper.Edgeid}#${Helper.comID}";
     final trendAsync = ref.watch(getTrendByMac(key));
+    final size = MediaQuery.sizeOf(context);
 
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Padding(
-        padding: const EdgeInsets.all(12.0),
+      body: Center(
         child: SingleChildScrollView(
-          child: Column(
-            children: [
-              // Top: Time range segmented
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Center(
-                  child: SizedBox(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1320),
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 20.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Title
+                  Text(
+                    'Trend',
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Time range segmented
+                  SizedBox(
                     width: 0.95.sw,
                     child: TimeRangeSegmented(
                       value: _value,
@@ -68,106 +95,129 @@ class _TrendChartViewState extends ConsumerState<TrendChartView> {
                       },
                     ),
                   ),
-                ),
-              ),
 
-              trendAsync.when(
-                data: (trendData) {
-                  Map<String, dynamic>? trendMap;
-                  String? jsonError;
+                  SizedBox(height: 12.h),
 
-                  try {
-                    if (trendData.trim().isEmpty) {
-                      jsonError = 'Empty response';
-                    } else {
-                      final decoded = jsonDecode(trendData);
-                      if (decoded is Map<String, dynamic>) {
-                        trendMap = decoded;
-                      } else {
-                        jsonError = 'Unexpected data format';
-                      }
-                    }
-                  } on FormatException {
-                    return _prettyError(
-                      title: "Something went wrong",
-                      description: "Please try again later or check your internet connection.",
-                      onRetry: refreshTrend,
-                    );
-                  } catch (_) {
-                    jsonError = 'Failed to parse data';
-                  }
+                  // Main content
+                  trendAsync.when(
+                    data: (trendData) {
+                      Map<String, dynamic>? trendMap;
+                      String? jsonError;
 
-                  final size = MediaQuery.sizeOf(context);
-
-                  if (jsonError != null || trendMap == null) {
-                    return SizedBox(
-                      width: size.width / 1.1,
-                      height: size.height / 1.9,
-                      child: Center(child: Text(jsonError ?? 'No data')),
-                    );
-                  }
-
-                  final apiTypeStr = (trendMap['Data'][0]?['ChartType'] ?? '').toString().toLowerCase().trim();
-                  final apiType = _parseApiChartType(apiTypeStr);
-                  if (apiType != null && apiType != _chartType) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) setState(() => _chartType = apiType);
-                    });
-                  }
-
-                  final components = _extractComponentNamesFromNewFormat(trendMap)
-                      .where((n) => n.toLowerCase() != 'tamper')
-                      .toList();
-
-                  if ((_chartType == ChartType.bar || _chartType == ChartType.line)) {
-                    if (_selectedComponent == null || !components.contains(_selectedComponent)) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && components.isNotEmpty) {
-                          setState(() => _selectedComponent = components.first);
+                      try {
+                        if (trendData.trim().isEmpty) {
+                          jsonError = 'Empty response';
+                        } else {
+                          final decoded = jsonDecode(trendData);
+                          if (decoded is Map<String, dynamic>) {
+                            trendMap = decoded;
+                          } else {
+                            jsonError = 'Unexpected data format';
+                          }
                         }
-                      });
-                    }
-                  }
-                  return Column(
-                    children: [
-                      SizedBox(
-                        width: 0.95.sw,
-                        child: _ModernControlBar(
-                          components: components,
-                          selectedComponent: (components.contains(_selectedComponent))
-                              ? _selectedComponent
-                              : (components.isNotEmpty ? components.first : null),
-                          onComponentChanged: (val) => setState(() => _selectedComponent = val),
-                          chartType: _chartType,
-                          onChartTypeChanged: (t) => setState(() => _chartType = t),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: size.width / 1.05,
-                        height: size.height / 1.9,
-                        child: VintageThemeChart(
-                          tData: trendMap,
-                          chartType: _chartType,
-                          selectedComponent: _chartType == ChartType.pie ? null : _selectedComponent,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-                error: (error, s) => _prettyError(
-                  title: "Something went wrong",
-                  description: "Please try again later or check your internet connection.",
-                  onRetry: refreshTrend,
-                ),
-                loading: () => const _TrendLoadingShimmer(),
+                      } on FormatException {
+                        return _prettyError(
+                          title: "Something went wrong",
+                          description:
+                          "Please try again later or check your internet connection.",
+                          onRetry: refreshTrend,
+                        );
+                      } catch (_) {
+                        jsonError = 'Failed to parse data';
+                      }
+
+                      if (jsonError != null || trendMap == null) {
+                        return SizedBox(
+                          width: size.width / 1.1,
+                          height: size.height / 1.9,
+                          child: Center(
+                            child: Text(jsonError ?? 'No data'),
+                          ),
+                        );
+                      }
+
+                      // Read chart type from API
+                      final apiTypeStr = (trendMap['Data'][0]?['ChartType'] ?? '')
+                          .toString()
+                          .toLowerCase()
+                          .trim();
+                      final apiType = _parseApiChartType(apiTypeStr);
+                      if (apiType != null && apiType != _chartType) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) setState(() => _chartType = apiType);
+                        });
+                      }
+
+                      // Components dropdown list
+                      final components =
+                      _extractComponentNamesFromNewFormat(trendMap)
+                          .where((n) => n.toLowerCase() != 'tamper')
+                          .toList();
+
+                      if (_chartType == ChartType.bar ||
+                          _chartType == ChartType.line) {
+                        if (_selectedComponent == null ||
+                            !components.contains(_selectedComponent)) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && components.isNotEmpty) {
+                              setState(
+                                      () => _selectedComponent = components.first);
+                            }
+                          });
+                        }
+                      }
+
+                      return Column(
+                        children: [
+                          SizedBox(
+                            width: 0.95.sw,
+                            child: _ModernControlBar(
+                              components: components,
+                              selectedComponent: (components
+                                  .contains(_selectedComponent))
+                                  ? _selectedComponent
+                                  : (components.isNotEmpty
+                                  ? components.first
+                                  : null),
+                              onComponentChanged: (val) =>
+                                  setState(() => _selectedComponent = val),
+                              chartType: _chartType,
+                              onChartTypeChanged: (t) =>
+                                  setState(() => _chartType = t),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: size.width / 1.05,
+                            height: size.height / 1.9,
+                            child: VintageThemeChart(
+                              tData: trendMap,
+                              chartType: _chartType,
+                              selectedComponent: _chartType == ChartType.pie
+                                  ? null
+                                  : _selectedComponent,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                    error: (error, s) => _prettyError(
+                      title: "Something went wrong",
+                      description:
+                      "Please try again later or check your internet connection.",
+                      onRetry: refreshTrend,
+                    ),
+                    loading: () => const _TrendLoadingShimmer(),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
 
   Future<void> refreshTrend() async {
     final today = DateTime.now().toString().split(" ")[0];

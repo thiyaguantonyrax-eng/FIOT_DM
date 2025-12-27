@@ -1,7 +1,5 @@
 import 'dart:convert';
-
-import 'package:fiotplatform_web/Models/systemIntegrator/client_Registration.dart';
-import 'package:fiotplatform_web/Models/systemIntegrator/system_Integrator_Registration.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Helper/helper.dart';
@@ -10,314 +8,178 @@ import '../../Models/systemIntegrator/system_Integrator_Assign.dart';
 import '../../Riverpod/systemIntegrator/system_Integrator_Assign_Notifier.dart';
 import '../../Riverpod/systemIntegrator/system_Integtrator.dart';
 
-class ClientAssignDialog extends ConsumerStatefulWidget {
-  /// If you want to support editing an existing integrator, pass a map/object here.
-  final Map<String, dynamic>? initialData;
-  const ClientAssignDialog({Key? key, this.initialData}) : super(key: key);
+class SimpleUser {
+  final int id;
+  final String name;
+  final String mobile;
+  final String email;
+  final bool isActive;
 
-  @override
-  _ClientAssignDialogState createState() => _ClientAssignDialogState();
+  SimpleUser({
+    required this.id,
+    required this.name,
+    required this.mobile,
+    required this.email,
+    required this.isActive,
+  });
 }
 
-class _ClientAssignDialogState extends ConsumerState<ClientAssignDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _roleController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _mobileController = TextEditingController();
-  final _emailController = TextEditingController();
+Future<T?> showAnimatedAssignUsersDialog<T>({
+  required BuildContext context,
+  required WidgetRef ref,
+  required int integratorId,
+  Duration duration = const Duration(milliseconds: 350),
+  bool barrierDismissible = false,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierLabel: 'AssignUser',
+    barrierDismissible: barrierDismissible,
+    barrierColor: Colors.black54,
+    transitionDuration: duration,
+    pageBuilder: (context, animation, secondaryAnimation) {
+      // We center the dialog. The dialog widget itself uses ConsumerStatefulWidget so it can use ref inside.
+      // Note: we pass integratorId to the widget.
+      return Center(child: AssignUsersDialog(integratorId: integratorId));
+    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
 
-  bool _obscurePassword = true;
-  bool _isSubmitting = false;
+      final scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+      final offset = Tween<Offset>(begin: const Offset(0, -0.02), end: Offset.zero).animate(curved);
+      final opacity = Tween<double>(begin: 0.0, end: 1.0).animate(curved);
 
-  get onRetry => null;
+      return FadeTransition(
+        opacity: opacity,
+        child: SlideTransition(
+          position: offset,
+          child: ScaleTransition(scale: scale, child: child),
+        ),
+      );
+    },
+  );
+}
+
+class AssignUsersDialog extends ConsumerStatefulWidget {
+
+  final int integratorId;
+  const AssignUsersDialog({Key? key, required this.integratorId}) : super(key: key);
 
   @override
-  void initState() {
-    super.initState();
-    final init = widget.initialData;
-    if (init != null) {
-      _nameController.text = init['IntegratorName']?.toString() ?? '';
-      _roleController.text = init['RoleName']?.toString() ?? '';
-      _passwordController.text = init['Password']?.toString() ?? '';
-      _mobileController.text = init['MobileNo']?.toString() ?? '';
-      _emailController.text = init['EmailId']?.toString() ?? '';
-    }
-  }
+  _AssignUsersDialogState createState() => _AssignUsersDialogState();
+
+}
+
+class _AssignUsersDialogState extends ConsumerState<AssignUsersDialog> {
+
+  final TextEditingController _mobileController = TextEditingController();
+  bool _isFetching = false;
+  bool _isSubmitting = false;
+  String? _error;
+  SimpleUser? _fetchedUser;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _roleController.dispose();
-    _passwordController.dispose();
     _mobileController.dispose();
-    _emailController.dispose();
     super.dispose();
   }
 
-  String? _validateNotEmpty(String? v, String field) {
-    if (v == null || v.trim().isEmpty) return '$field is required';
-    return null;
-  }
+  Future<void> _fetchUserByMobile() async {
+    final mobile = _mobileController.text.trim();
+    if (mobile.isEmpty) {
+      setState(() => _error = 'Please enter a mobile number');
+      return;
+    }
 
-  String? _validateEmail(String? v) {
-    if (v == null || v.trim().isEmpty) return 'Email is required';
-    final emailRegex = RegExp(r"^[^\s@]+@[^\s@]+\.[^\s@]+$");
-    if (!emailRegex.hasMatch(v.trim())) return 'Enter a valid email';
-    return null;
-  }
-
-  String? _validateMobile(String? v) {
-    if (v == null || v.trim().isEmpty) return 'Mobile number is required';
-    final digitsOnly = v.trim().replaceAll(RegExp(r'\D'), '');
-    if (digitsOnly.length < 7) return 'Enter a valid mobile number';
-    return null;
-  }
-
-  Future<void> _submit() async {
-
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _isSubmitting = true);
-
-    UserRequest payload = UserRequest(
-      userId: 0,
-      userName: _nameController.text,
-      password: _passwordController.text,
-      mobileNo: _mobileController.text,
-      emailId: _emailController.text,
-      isActive: true,
-    );
+    setState(() {
+      _isFetching = true;
+      _error = null;
+      _fetchedUser = null;
+    });
 
     try {
-      final res = await ref.read(SystemIntegConfigNotifier.notifier).ClientRegister(payload);
 
-      final response = (res is String) ? jsonDecode(res) : res as Map<String, dynamic>?;
+      final dio = Dio();
+      final response = await dio.get(
+        //'https://platform.fiot.app/FIOT_Gateway/User/GetUserByMobile',
+        'http://192.168.1.69:5001/FIOT_Gateway/User/GetUserByMobile',
+        queryParameters: {'MobileNo': mobile},
+      );
 
-      if (response == null) {
-        Helper.showOverlayErrorMessage(context, "Empty response.");
-        return;
-      }
+      final respData = response.data;
+      final data = respData is Map ? respData['Data'] : null;
 
-      int _asInt(dynamic v) {
-        if (v is int) return v;
-        if (v is String) return int.tryParse(v) ?? 0;
-        return 0;
-      }
-
-      String _asString(dynamic v) => v?.toString() ?? "";
-
-      final rawData = response['Data'];
-
-      final msg = (rawData is Map)
-          ? _asString(rawData['Msg'])
-          : _asString(rawData);
-
-      final userId = _asInt(response['UserId'] ?? (rawData is Map ? rawData['UserId'] : null));
-      Helper.userId = userId.toString();
-
-      print("msg=$msg userId=$userId");
-
-      if (msg.toLowerCase().contains("wrong")) {
-        showSomethingWentWrongDialog(context, detail: "Please Try Again");
-        await Future.delayed(const Duration(seconds: 1));
-        refresh();
-      } else if (msg.toLowerCase().contains("success")) {
-        Navigator.pop(context);
-        _submitAssignment();
-      } else if (msg.toLowerCase().contains("already exists")) {
-        showLoginFailedDialog1(context);
-        await Future.delayed(const Duration(seconds: 1));
-        refresh();
+      if (data == null) {
+        setState(() => _error = 'No user found for this mobile number');
       } else {
-        showLoginFailedDialog(context);
-        await Future.delayed(const Duration(seconds: 1));
-        refresh();
+        final uidDynamic = data['UserId'];
+        final uid = uidDynamic is int ? uidDynamic : int.tryParse('$uidDynamic') ?? 0;
+
+        setState(() {
+          _fetchedUser = SimpleUser(
+            id: uid,
+            name: data['UserName']?.toString() ?? 'Unknown',
+            mobile: data['MobileNo']?.toString() ?? mobile,
+            email: data['EmailId']?.toString() ?? '',
+            isActive: data['IsActive'] == true,
+          );
+        });
       }
-    } catch (e, st) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
+    } on DioError catch (e) {
+      setState(() => _error = 'Network error: ${e.message}');
+    } catch (e) {
+      setState(() => _error = 'Unexpected error: $e');
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) setState(() => _isFetching = false);
     }
   }
 
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final dialogWidth = width > 800 ? 600.0 : width * 0.95;
-
-    return Dialog(
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero, // 👈 removes radius
-      ),
-      child: Container(
-        width: dialogWidth,
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Header
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.initialData == null ? 'Register Client' : 'Edit Client',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            Form(
-              key: _formKey,
-              child: Column(
-                children: [
-                  // Client Name
-                  TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Client Name',
-                      hintText: 'Name',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) => _validateNotEmpty(v, 'Client Name'),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Mobile
-                  TextFormField(
-                    controller: _mobileController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Mobile No',
-                      hintText: '9626170864',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: _validateMobile,
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Email
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      hintText: 'admin@raxtech.com',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: _validateEmail,
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Password
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      hintText: 'Pass@123',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                      ),
-                    ),
-                    validator: (v) {
-                      final res = _validateNotEmpty(v, 'Password');
-                      if (res != null) return res;
-                      if (v!.length < 6) return 'Password must be at least 6 characters';
-                      return null;
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  onPressed: _isSubmitting ? null : _submit,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ) : const Text('Save'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-
-  }
-
-  void refresh() async {
-    return await ref.refresh(getSystemIntegratorNotifier(Helper.systemIntegID));
-  }
-
   Future<void> _submitAssignment() async {
+    if (_fetchedUser == null) {
+      // Use maybeOf to avoid throwing if no Scaffold is in the tree
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Fetch a user first.')),
+      );
+      return;
+    }
 
-    setState(() => _isSubmitting = true);
+    if (mounted) {
+      setState(() => _isSubmitting = true);
+    }
 
     try {
       final now = DateTime.now();
       final clients = [
         Client(
-          clientId: int.parse(Helper.userId),
+          clientId: _fetchedUser!.id,
           createdDate: now,
           updatedDate: now,
           assignDate: now,
-        )
+        ),
       ];
 
       final payload = ClientAssign(
         clientAssignId: 0,
-        integratorId: Helper.systemIntegID,
+        integratorId: widget.integratorId,
         clients: clients,
         isActive: true,
       );
 
-      // call your notifier (keeps your existing behavior)
-      final responseString = await ref.read(SystemIntegConfigNotifier.notifier).AddSystemConfig(payload);
+      // ---- Await the network call ----
+      final responseString = await ref
+          .read(SystemIntegConfigNotifier.notifier)
+          .AddSystemConfig(payload);
 
+      // If the widget was disposed while waiting, bail out
+      if (!mounted) return;
+
+      // ---- Decode safely ----
       dynamic response;
       try {
         response = json.decode(responseString);
       } catch (e) {
         response = null;
-        print("Exception during decode : $e");
+        debugPrint("Exception during decode: $e");
       }
 
       if (response != null && response['Data'] != null) {
@@ -325,34 +187,55 @@ class _ClientAssignDialogState extends ConsumerState<ClientAssignDialog> {
           Helper.userId = response['UserId'].toString();
         }
 
-        final msg = response['Data']['Msg']?.toString() ?? '';
+        final rawMsg = response['Data']['Msg']?.toString() ?? '';
+        final msg = rawMsg.toLowerCase();
 
-        if (msg.contains("wrong")){
-          showSomethingWentWrongDialog(context, detail: "Please Try Again");
-          await Future.delayed(Duration(seconds: 1));
+        if (msg.contains("wrong")) {
+          await showSomethingWentWrongDialog(context, detail: "Please try again");
+          if (!mounted) return;
           refresh();
-        } else if (msg.contains("Successfully")){
-          showLoginSuccessDialog(context);
-          await Future.delayed(Duration(seconds: 1));
+        } else if (msg.contains("successfully")) {
+          Future.delayed(Duration(seconds: 1),(){
+            Navigator.of(context).pop(true);
+          });
+          await showLoginSuccessDialog(context);
+          if (!mounted) return;
           refresh();
-        } else if (msg.contains("already exists")){
-          Helper.showOverlaySuccessMessage(context, "Configuration same name already exists");
-          await Future.delayed(Duration(seconds: 1));
+        } else if (msg.contains("already exists")) {
+          Helper.showOverlaySuccessMessage(
+            context,
+            "Configuration with the same name already exists",
+          );
+          if (!mounted) return;
           refresh();
         } else {
-          showLoginFailedDialog(context);
-          await Future.delayed(Duration(seconds: 1));
+          await showLoginFailedDialog(context);
+          if (!mounted) return;
           refresh();
         }
+
+        final nav = Navigator.of(context, rootNavigator: true);
+        if (nav.canPop()) {
+          nav.pop(true);
+        }
       } else {
+
         Helper.showOverlayErrorMessage(context, "Request failed.");
       }
-    } catch (e) {
-      print("Exception during AddAlertConfig: $e");
-      Helper.showOverlayErrorMessage(context, "Something went wrong. Try again.");
+    } catch (e, st) {
+      debugPrint("Exception during AddSystemConfig: $e\n$st");
+      if (mounted) {
+        Helper.showOverlayErrorMessage(context, "Something went wrong. Try again.");
+      }
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
+  }
+
+  void refresh() async {
+    return await ref.refresh(getSystemIntegratorByIdNotifier(Helper.Engineerid));
   }
 
   Future<void> showLoginFailedDialog(BuildContext context) {
@@ -366,20 +249,6 @@ class _ClientAssignDialogState extends ConsumerState<ClientAssignDialog> {
       barrierDismissible: true,
     );
   }
-
-  Future<void> showLoginFailedDialog1(BuildContext context) {
-    return _showLoginDialog(
-      context: context,
-      type: LoginDialogType.failed,
-      title: 'Mobile Number Already Exits',
-      message: '',
-      primaryText: 'Try again',
-      onPrimary: () {},
-      barrierDismissible: true,
-    );
-  }
-
-
 
   Future<void> showSomethingWentWrongDialog(
       BuildContext context, {
@@ -402,12 +271,18 @@ class _ClientAssignDialogState extends ConsumerState<ClientAssignDialog> {
     return _showLoginDialog(
       context: context,
       type: LoginDialogType.success,
-      title: 'Client Saved Successful',
+      title: 'Saved Successful',
       message: '',
       primaryText: 'Continue',
       onPrimary: () {},
     );
   }
+
+  get onRetry => () {
+    if (_mobileController.text.trim().isNotEmpty) {
+      _fetchUserByMobile();
+    }
+  };
 
   Future<void> _showLoginDialog({
     required BuildContext context,
@@ -510,6 +385,118 @@ class _ClientAssignDialogState extends ConsumerState<ClientAssignDialog> {
         ),
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(8)), // 👈 removes radius
+      ),
+      child: Container(
+        width: 520,
+        padding: EdgeInsets.all(16),
+        constraints: BoxConstraints(maxHeight: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('Find & Assign User by Mobile', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                IconButton(
+                  icon: Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(false),
+                )
+              ],
+            ),
+            SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _mobileController,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'Mobile number',
+                      hintText: 'e.g. 960062XXXX',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onSubmitted: (_) => _fetchUserByMobile(),
+                  ),
+                ),
+                SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF8B5CF6),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  onPressed: _isFetching ? null : _fetchUserByMobile,
+                  child: _isFetching ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Text('Fetch'),
+                ),
+              ],
+            ),
+            SizedBox(height: 12),
+            if (_error != null) ...[
+              Text(_error!, style: TextStyle(color: Colors.red)),
+              SizedBox(height: 8),
+            ],
+            if (_fetchedUser != null)
+              Card(
+                elevation: 1,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                child: Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_fetchedUser!.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 6),
+                    Row(children: [
+                      Icon(Icons.phone, size: 16),
+                      SizedBox(width: 6),
+                      Text(_fetchedUser!.mobile),
+                      SizedBox(width: 16),
+                      Icon(Icons.email, size: 16),
+                      SizedBox(width: 6),
+                      Text(_fetchedUser!.email.isNotEmpty ? _fetchedUser!.email : '—'),
+                    ]),
+                    SizedBox(height: 8),
+                    Text('Active: ${_fetchedUser!.isActive ? 'Yes' : 'No'}'),
+                  ]),
+                ),
+              ),
+            Spacer(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(false),
+                  child: Text('Cancel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,color: Colors.black)),
+                ),
+                SizedBox(width: 12),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Color(0xFF8B5CF6),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  onPressed: (_fetchedUser == null || _isSubmitting) ? null : _submitAssignment,
+                  icon: _isSubmitting ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Icons.save),
+                  label: Text(_isSubmitting ? 'Saving...' : 'Assign'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
   }
 
 }
