@@ -98,8 +98,6 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
                 child: Text('Failed to load: $e', style: kCellStyle),
               ),
               data: (resp) {
-                /// ✅ IMPORTANT:
-                /// Your response is EkartOrderListResponse
                 final List<dynamic> list = (resp.data is List) ? List<dynamic>.from(resp.data) : <dynamic>[];
 
                 final rows = List<Map<String, dynamic>>.generate(list.length, (i) {
@@ -240,7 +238,7 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
                                       name: 'date',
                                       label: _headerCell('ORDER PLACED'),
                                       sortable: true,
-                                      dataCell: (v) => DataCell(_dateCell(v)), // ✅ date cell
+                                      dataCell: (v) => DataCell(_dateCell(v)),
                                       filterText: (v) => _fmtDate(v),
                                     ),
                                     WebDataColumn(
@@ -255,7 +253,7 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
                                       ),
                                       filterText: (v) => (v ?? '').toString(),
                                     ),
-                                    /*WebDataColumn(
+                                    WebDataColumn(
                                       name: 'action',
                                       label: _headerCell('ACTION'),
                                       sortable: false,
@@ -263,88 +261,28 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
                                         final order = value;
 
                                         return DataCell(
-                                          _iconButton(
-                                            icon: LucideIcons.moveVertical,
-                                            tooltip: "Actions",
-                                            color: const Color(0xFFDDC39F),
+                                          TextButton.icon(
                                             onPressed: () async {
-                                              final selected = await showMenu<String>(
+                                              final orderId = _readString(order, ['OrderId', 'orderId']);
+                                              await showOrderDetailsDialog(
                                                 context: context,
-                                                position: const RelativeRect.fromLTRB(1000, 120, 20, 0), // ✅ adjust if needed
-                                                color: Colors.white,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                                items: [
-                                                  PopupMenuItem(
-                                                    value: "view",
-                                                    child: Row(
-                                                      children: const [
-                                                        Icon(Icons.remove_red_eye_rounded, size: 18),
-                                                        SizedBox(width: 10),
-                                                        Text("View Details", style: TextStyle(fontWeight: FontWeight.w800)),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  PopupMenuItem(
-                                                    value: "shipping",
-                                                    child: Row(
-                                                      children: const [
-                                                        Icon(Icons.local_shipping_rounded, size: 18, color: Color(0xFF1D4ED8)),
-                                                        SizedBox(width: 10),
-                                                        Text("Move to Shipping", style: TextStyle(fontWeight: FontWeight.w800)),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  PopupMenuItem(
-                                                    value: "reject",
-                                                    child: Row(
-                                                      children: const [
-                                                        Icon(Icons.block_rounded, size: 18, color: Color(0xFFB91C1C)),
-                                                        SizedBox(width: 10),
-                                                        Text("Reject", style: TextStyle(fontWeight: FontWeight.w800)),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
+                                                ref: ref,
+                                                orderId: orderId.isEmpty ? Helper.orderIdR : orderId,
+                                                name: Helper.oName,
+                                                phone: Helper.oPhoneNo,
                                               );
-                                              if (selected == null) return;
-                                              if (selected == "view") {
-                                                final orderId = _readString(order, ['OrderId', 'orderId']);
-                                                await showOrderDetailsDialog(
-                                                  context: context,
-                                                  ref: ref,
-                                                  orderId: orderId.isEmpty ? Helper.orderIdR : orderId,
-                                                  name: Helper.oName,
-                                                  phone: Helper.oPhoneNo,
-                                                );
-                                                return;
-                                              }else if(selected == "shipping"){
-                                                final ok = await showDialog<bool>(
-                                                  context: context,
-                                                  barrierDismissible: false,
-                                                  builder: (_) => UpdateShippingDialog(
-                                                    order: order,
-                                                  ),
-                                                );
-                                                if (ok == true && mounted) {
-                                                  ref.invalidate(GetAllOrderList);
-                                                }
-                                              }else{
-                                                final ok = await showDialog<bool>(
-                                                  context: context,
-                                                  barrierDismissible: false,
-                                                  builder: (_) => RejectShippingDialog(
-                                                    order: order,
-                                                  ),
-                                                );
-                                                if (ok == true && mounted) {
-                                                  ref.invalidate(GetAllOrderList);
-                                                }
-                                              }},
+                                            },
+                                            icon: const Icon(Icons.remove_red_eye_rounded, size: 16),
+                                            label: const Text('View Details', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: const Color(0xFF0EA5E9),
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                            ),
                                           ),
                                         );
                                       },
                                       filterText: (_) => '',
-                                    ),*/
+                                    ),
                                   ],
                                   rows: rows,
                                 ),
@@ -373,7 +311,6 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
       final s = v.trim();
       if (s.isEmpty) return null;
 
-      // Support: "2025-11-27 12:26:55.905648" (space) and "2025-11-27T12:26:55.905648"
       final normalized = s.contains('T') ? s : s.replaceFirst(' ', 'T');
 
       try {
@@ -383,7 +320,6 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
       }
     }
 
-    // If backend sends milliseconds
     if (v is int) {
       try {
         return DateTime.fromMillisecondsSinceEpoch(v);
@@ -401,7 +337,6 @@ class _VendorOrdersTableState extends ConsumerState<VendorOrdersTable> {
 
     String two(int n) => n.toString().padLeft(2, '0');
 
-    // Example: 27-11-2025 12:26
     return '${two(dt.day)}-${two(dt.month)}-${dt.year} ${two(dt.hour)}:${two(dt.minute)}';
   }
 
@@ -636,12 +571,7 @@ class _UpdateShippingDialogState extends ConsumerState<UpdateShippingDialog> {
                       items: const [1, 2, 3, 4, 5, 7, 10, 14, 21, 30]
                           .map((d) => DropdownMenuItem(value: d, child: Text("$d days")))
                           .toList(),
-                      onChanged: (v) => setState((){
-                        _shippingDays = v ?? 3;
-
-                        print("shipping days=======${_shippingDays}");
-
-                      },),
+                      onChanged: (v) => setState(() => _shippingDays = v ?? 3),
                       validator: (v) => (v == null || v <= 0) ? "Required" : null,
                     ),
                   ],
@@ -721,10 +651,6 @@ class _UpdateShippingDialogState extends ConsumerState<UpdateShippingDialog> {
     final notifier = ref.read(SubscriptionAddNotifier.notifier);
 
     try {
-
-      print("order ID====${OrderId}");
-      print("order days====${_shippingDays}");
-
       final ok = await notifier.UpdateShippingDate(OrderId,_shippingDays);
       if (!mounted) return;
 
@@ -1260,7 +1186,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
 
-    // ✅ dialog width for web
     final dialogWidth = (w * 0.90).clamp(720.0, 980.0);
 
     return Dialog(
@@ -1312,7 +1237,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
                     child: ListView(
                       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
                       children: [
-                        // Status bar
                         _SoftCard(
                           child: Row(
                             children: [
@@ -1344,7 +1268,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
 
                         SizedBox(height: 14.h),
 
-                        // Address
                         const _SectionTitle("Shipping Address"),
                         SizedBox(height: 8.h),
                         _AddressCard(
@@ -1356,7 +1279,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
 
                         SizedBox(height: 16.h),
 
-                        // Items
                         _SectionTitle("Items (${d.devices.length})"),
                         SizedBox(height: 8.h),
                         if (d.devices.isEmpty)
@@ -1395,7 +1317,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
 
                         SizedBox(height: 16.h),
 
-                        // Summary
                         const _SectionTitle("Summary"),
                         SizedBox(height: 8.h),
                         _SummaryCard(
@@ -1438,12 +1359,10 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
                                   queryParameters: {'orderId': orderId},
                                 );
 
-                                print("URI=====$uri");
-
                                 final ok = await launchUrl(
                                   uri,
-                                  mode: LaunchMode.platformDefault, // ✅ best for web
-                                  webOnlyWindowName: '_blank',      // ✅ open new tab
+                                  mode: LaunchMode.platformDefault,
+                                  webOnlyWindowName: '_blank',
                                 );
 
                                 if (!ok) {
@@ -1481,8 +1400,6 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
                           ),
                         ),
 
-
-
                         SizedBox(height: 6.h),
                       ],
                     ),
@@ -1495,17 +1412,7 @@ class _OrderDetailsDialogState extends ConsumerState<OrderDetailsDialog> {
       ),
     );
   }
-
-  void _snack(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
-    );
-  }
-
 }
-
-
 
 _OrderParsed? _parseOrder(dynamic input) {
   try {
@@ -1514,12 +1421,10 @@ _OrderParsed? _parseOrder(dynamic input) {
     if (obj is String) {
       obj = jsonDecode(obj);
     } else {
-      // if typed model, convert to map using jsonEncode
       obj = jsonDecode(jsonEncode(obj));
     }
 
     if (obj is Map<String, dynamic>) {
-      // sometimes response is { "data": {...} }
       final dataObj = obj['data'] ?? obj['Data'] ?? obj;
       if (dataObj is Map<String, dynamic>) {
         return _OrderParsed.fromMap(dataObj);
@@ -1994,7 +1899,6 @@ class _ShimmerLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // lightweight placeholder (no shimmer package)
     return ListView(
       padding: const EdgeInsets.all(16),
       children: List.generate(
@@ -2015,7 +1919,6 @@ class _ShimmerLoading extends StatelessWidget {
 String _money(num v) => v.toStringAsFixed(2);
 
 String _fmtDate(DateTime dt) {
-  // simple formatter
   return "${dt.day.toString().padLeft(2, '0')}-"
       "${dt.month.toString().padLeft(2, '0')}-"
       "${dt.year}  "
@@ -2069,4 +1972,3 @@ DateTime? _readDate(Map<String, dynamic> m, List<String> keys) {
   }
   return null;
 }
-

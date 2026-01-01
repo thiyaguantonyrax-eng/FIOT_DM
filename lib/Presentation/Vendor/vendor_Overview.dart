@@ -22,6 +22,10 @@ import '../../Riverpod/dashboard_notifier.dart';
 import '../Engineer/footer.dart';
 import '../Engineer/header.dart';
 
+import '../reports_package/ReportModel/ReportModels.dart';
+import '../reports_package/Reports/reports_main_page.dart';
+import '../reports_package/Reports/submenu.dart';
+
 class _Blue {
   static const Color primary = Color(0xFF0EA5E9); // Sky-500
   static const Color light = Color(0xFF38BDF8); // Sky-400
@@ -29,15 +33,22 @@ class _Blue {
 
 const Color _sidebarBg = Color(0xFF18182c);
 const Color _lineSoft = Color(0xFFE5E7EB);
-
+const int kVendorRouteReports = 6;
 const int kVendorRouteDashboard = 0;
 const int kVendorRouteDevices = 1;
 const int kVendorRouteDeviceRegistration = 2;
 const int kVendorRouteStocks = 3;
 const int kVendorRouteOrders = 4;
 const int kVendorRouteSubscription = 5;
-const int kVendorRouteReports = 6;
 
+
+
+// Add these:
+const int kVendorRouteDeviceRegistrationReport = 61;
+const int kVendorRouteOrderStatusReport = 62;
+const int kVendorRouteSubscriptionReport = 63;
+const int kVendorRouteStockReport = 64;
+const int kVendorRouteDeviceMonitoringReport = 65;
 class VendorOverviewNew extends ConsumerStatefulWidget {
   const VendorOverviewNew({super.key});
 
@@ -141,6 +152,26 @@ class _VendorOverviewNewState extends ConsumerState<VendorOverviewNew> {
 
       case kVendorRouteSubscription:
         return const VendorSubscriptionViewTable();
+
+    // ✅ REPORTS - Show default (first report)
+      case kVendorRouteReports:
+        return const ReportsMainPage(reportType: 'device_registration');
+
+    // ✅ SPECIFIC REPORTS
+      case kVendorRouteDeviceRegistrationReport:
+        return const ReportsMainPage(reportType: 'device_registration');
+
+      case kVendorRouteOrderStatusReport:
+        return const ReportsMainPage(reportType: 'order_status');
+
+      case kVendorRouteSubscriptionReport:
+        return const ReportsMainPage(reportType: 'subscription');
+
+      case kVendorRouteStockReport:
+        return const ReportsMainPage(reportType: 'stock');
+
+      case kVendorRouteDeviceMonitoringReport:
+        return const ReportsMainPage(reportType: 'device_monitoring');
 
       default:
         return const SizedBox.shrink();
@@ -791,16 +822,28 @@ class _VendorSidebarState extends State<VendorSidebar> {
                 _LeafItem(
                   title: 'Reports',
                   icon: Icons.report,
-                  selected: widget.selectedRoute == kVendorRouteReports,
+                  selected: widget.selectedRoute == kVendorRouteReports ||
+                      (widget.selectedRoute >= 61 && widget.selectedRoute <= 65),  // ✅ Check range // ✅ Highlight when any report is active
                   collapsed: widget.collapsed,
                   onTap: () {
+                    // Navigate to main reports page
                     widget.onSelect(kVendorRouteReports);
                     _hideFlyout();
                   },
                   onHoverShow: (ctx, link) {
                     _anchorHovered = true;
                     _cancelClose();
-                    _showFlyout(ctx, link, const _MenuLabel(title: 'Reports'));
+                    // ⭐ Show submenu with 5 report options
+                    _showFlyout(
+                      ctx,
+                      link,
+                      ReportsSubmenu(
+                        onSelect: (route) {
+                          widget.onSelect(route);  // Navigate to specific report
+                          _hideFlyout();
+                        },
+                      ),
+                    );
                   },
                   onHoverHide: () {
                     _anchorHovered = false;

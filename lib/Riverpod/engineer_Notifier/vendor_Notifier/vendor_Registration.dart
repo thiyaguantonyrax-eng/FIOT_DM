@@ -68,10 +68,26 @@ class VendorProvider extends StateNotifier<UserState> {
     }
     return data.toString();
   }
+  DeleteVendorDeviceRegis(int deviceId, bool isActive) async {
+    state = _loading();
+    final data = await ref.read(apiProvider).DeleteVendorDeviceRegister(
+        deviceId: deviceId,
+        isActive: isActive
+    );
+
+    print("DELETE VENDOR DEVICE REGISTRATION == ${data}");
+
+    if (data != null) {
+      state = _dataState(data.toString());
+    } else if (data == null) {
+      state = _errorState('Timeout');
+    }
+    return data.toString();
+  }
 
   AddVendorDeviceRegis(VendorDeviceRegistration systemconfig) async {
     state = _loading();
-    final data = await ref.read(apiProvider).AddVendorDeviceRegister(Alertconfig: systemconfig);
+    final data = await ref.read(apiProvider).AddVendorDeviceRegister(config: systemconfig);  // ✅ FIXED
 
     print("SITE DATA == ${data}");
 
@@ -83,9 +99,10 @@ class VendorProvider extends StateNotifier<UserState> {
     return data.toString();
   }
 
+  // ✅ FIXED: Changed parameter name from Alertconfig to config
   UpdateVendorDeviceRegis(VendorDeviceRegistration systemconfig) async {
     state = _loading();
-    final data = await ref.read(apiProvider).UpdateVendorDeviceRegister(Alertconfig: systemconfig);
+    final data = await ref.read(apiProvider).UpdateVendorDeviceRegister(config: systemconfig);  // ✅ FIXED
 
     print("SITE DATA == ${data}");
 
@@ -96,7 +113,6 @@ class VendorProvider extends StateNotifier<UserState> {
     }
     return data.toString();
   }
-
   UpdateVendorDevice(VendorDevice systemconfig) async {
     state = _loading();
     final data = await ref.read(apiProvider).UpdateVendorDevice(Alertconfig: systemconfig);

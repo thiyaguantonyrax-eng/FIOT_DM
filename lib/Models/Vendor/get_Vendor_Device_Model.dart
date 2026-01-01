@@ -47,7 +47,7 @@ class DeviceApprovalData {
   final String rejectedDate;
   final String rejectedBy;
 
-  final bool? readyToUse;
+  final ReadyToUseInfo? readyToUse;  // ✅ FIXED: Changed from bool? to ReadyToUseInfo?
   final String remarks;
   final bool isActive;
 
@@ -81,13 +81,13 @@ class DeviceApprovalData {
 
   factory DeviceApprovalData.fromJson(Map<String, dynamic> json) {
     return DeviceApprovalData(
-      deviceId: json['DeviceId'],
-      deviceName: json['DeviceName'],
-      model: json['Model'],
-      manufacturer: json['Manufacturer'],
-      version: json['Version'],
-      datasheetURL: json['DatasheetURL'],
-      requestedDate: json['RequestedDate'],
+      deviceId: json['DeviceId'] ?? 0,
+      deviceName: json['DeviceName'] ?? '',
+      model: json['Model'] ?? '',
+      manufacturer: json['Manufacturer'] ?? '',
+      version: json['Version'] ?? '',
+      datasheetURL: json['DatasheetURL'] ?? '',
+      requestedDate: json['RequestedDate'] ?? '',
 
       reviewedDate: json['ReviewedDate'] != null && json['ReviewedDate'] != ''
           ? DateTime.parse(json['ReviewedDate'])
@@ -106,13 +106,16 @@ class DeviceApprovalData {
       verifiedBy: json['VerifiedBy'] ?? '',
       verifiedKey: json['VerifiedKey'],
 
-      flag: json['Flag'],
-      status: json['Status'],
+      flag: json['Flag'] ?? 0,
+      status: json['Status'] ?? '',
 
       rejectedDate: json['RejectedDate'] ?? '',
       rejectedBy: json['RejectedBy'] ?? '',
 
-      readyToUse: json['ReadytoUse'],
+      // ✅ FIXED: Handle null or object for ReadytoUse field
+      readyToUse: json['ReadytoUse'] != null && json['ReadytoUse'] is Map<String, dynamic>
+          ? ReadyToUseInfo.fromJson(json['ReadytoUse'])
+          : null,
       remarks: json['Remarks'] ?? '',
       isActive: json['IsActive'] ?? false,
 
@@ -120,6 +123,31 @@ class DeviceApprovalData {
           ? AttachmentDetails.fromJson(json['Attachements'])
           : null,
     );
+  }
+}
+
+// ✅ ReadyToUseInfo class to handle the object structure
+class ReadyToUseInfo {
+  final String date;
+  final int flag;
+
+  ReadyToUseInfo({
+    required this.date,
+    required this.flag,
+  });
+
+  factory ReadyToUseInfo.fromJson(Map<String, dynamic> json) {
+    return ReadyToUseInfo(
+      date: json['Date'] ?? '',
+      flag: json['Flag'] ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'Date': date,
+      'Flag': flag,
+    };
   }
 }
 
@@ -134,8 +162,15 @@ class AttachmentDetails {
 
   factory AttachmentDetails.fromJson(Map<String, dynamic> json) {
     return AttachmentDetails(
-      fileName: json['FileName'],
-      fileURL: json['FileURL'],
+      fileName: json['FileName'] ?? '',
+      fileURL: json['FileURL'] ?? '',
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'FileName': fileName,
+      'FileURL': fileURL,
+    };
   }
 }

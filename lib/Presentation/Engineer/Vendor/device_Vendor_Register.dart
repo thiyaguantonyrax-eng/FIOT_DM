@@ -85,7 +85,6 @@ class _AttachmentRow {
     nameCtrl.dispose();
     urlCtrl.dispose();
   }
-
 }
 
 class GradientText extends StatelessWidget {
@@ -124,7 +123,7 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
 
   late final TextEditingController _deviceNameCtrl;
   late final TextEditingController _modelCtrl;
-  late final TextEditingController _manufacturingCtrl;
+  late final TextEditingController _manufacturerCtrl;  // ✅ FIXED: Changed from _manufacturingCtrl
   late final TextEditingController _versionCtrl;
   late final TextEditingController _remarksCtrl;
   late final TextEditingController _datasheetNameCtrl;
@@ -141,28 +140,25 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
   void initState() {
     super.initState();
 
-    _deviceNameCtrl =
-        TextEditingController(text: widget.initial?.deviceName ?? "");
+    _deviceNameCtrl = TextEditingController(text: widget.initial?.deviceName ?? "");
     _modelCtrl = TextEditingController(text: widget.initial?.model ?? "");
-    _manufacturingCtrl =
-        TextEditingController(text: widget.initial?.manufacturing ?? "");
+    _manufacturerCtrl = TextEditingController(text: widget.initial?.manufacturer ?? "");  // ✅ FIXED
     _versionCtrl = TextEditingController(text: widget.initial?.version ?? "");
     _remarksCtrl = TextEditingController(text: widget.initial?.remarks ?? "");
 
-    final ds = widget.initial?.dataSheetUrl ?? "";
+    final ds = widget.initial?.datasheetURL ?? "";  // ✅ FIXED: Changed from dataSheetUrl
     _datasheetUrlCtrl = TextEditingController(text: ds);
-    _datasheetNameCtrl =
-        TextEditingController(text: ds.isNotEmpty ? ds.split('/').last : "");
+    _datasheetNameCtrl = TextEditingController(text: ds.isNotEmpty ? ds.split('/').last : "");
 
-    if (widget.initial?.attachments != null) {
-      for (final att in widget.initial!.attachments!) {
-        final row = _AttachmentRow(
-          initialName: att.fileName,
-          initialUrl: att.fileUrl,
-        );
-        row.pickedFileName = att.fileName;
-        _attachments.add(row);
-      }
+    // ✅ FIXED: Changed from attachments to attachements (single object)
+    if (widget.initial?.attachements != null) {
+      final att = widget.initial!.attachements!;
+      final row = _AttachmentRow(
+        initialName: att.fileName,
+        initialUrl: att.fileURL,  // ✅ FIXED: Changed from fileUrl
+      );
+      row.pickedFileName = att.fileName;
+      _attachments.add(row);
     }
   }
 
@@ -170,7 +166,7 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
   void dispose() {
     _deviceNameCtrl.dispose();
     _modelCtrl.dispose();
-    _manufacturingCtrl.dispose();
+    _manufacturerCtrl.dispose();  // ✅ FIXED
     _versionCtrl.dispose();
     _remarksCtrl.dispose();
     _datasheetNameCtrl.dispose();
@@ -332,7 +328,7 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
       final file = result.files.first;
       setState(() {
         _datasheetNameCtrl.text = file.name;
-        _datasheetUrlCtrl.text = file.name; // your current logic
+        _datasheetUrlCtrl.text = file.name;
         _uploadingDatasheet = false;
       });
     } catch (e) {
@@ -355,7 +351,7 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
     final file = result.files.first;
     setState(() {
       row.pickedFileName = file.name;
-      row.urlCtrl.text = file.name; // your current logic
+      row.urlCtrl.text = file.name;
       if (row.nameCtrl.text.trim().isEmpty) row.nameCtrl.text = file.name;
       row.isUploading = false;
     });
@@ -464,13 +460,13 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
                                   Expanded(
                                     child: _FieldBlock(
                                       iconGradient: gOrange,
-                                      title: "Manufacturing",
+                                      title: "Manufacturer",  // ✅ FIXED: Changed label
                                       field: TextFormField(
                                         style: const TextStyle(fontSize: 12),
-                                        controller: _manufacturingCtrl,
-                                        decoration: _dec("Enter Manufacturing"),
+                                        controller: _manufacturerCtrl,  // ✅ FIXED
+                                        decoration: _dec("Enter Manufacturer"),
                                         validator: (v) => v!.trim().isEmpty
-                                            ? "Enter manufacturing"
+                                            ? "Enter manufacturer"
                                             : null,
                                       ),
                                     ),
@@ -751,40 +747,47 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
     setState(() => _saving = true);
 
     try {
-      final List<DeviceAttachment> attachments =
-      _attachments.map<DeviceAttachment?>((row) {
-        final picked = row.pickedFileName?.trim() ?? "";
-        final label = row.nameCtrl.text.trim();
-        if (picked.isEmpty && label.isEmpty) return null;
+      // ✅ FIXED: Changed to single Attachments object (not array)
+      String attachmentFileName = "";
+      String attachmentFileURL = "";
 
-        return DeviceAttachment(
-          fileName: label.isNotEmpty ? label : picked,
-          fileUrl: picked,
-        );
-      }).whereType<DeviceAttachment>().toList();
+      if (_attachments.isNotEmpty) {
+        final firstAttachment = _attachments.first;
+        attachmentFileName = firstAttachment.nameCtrl.text.trim();
+        attachmentFileURL = firstAttachment.pickedFileName?.trim() ?? "";
+      }
 
       final datasheetFilename = _datasheetUrlCtrl.text.trim();
 
+      // ✅ FIXED: Using correct field names and types
       final result = VendorDeviceRegistration(
-        deviceId: widget.initial?.deviceId ?? "0",
+        deviceId: widget.initial?.deviceId ?? 0,  // ✅ int, not string
         deviceName: _deviceNameCtrl.text.trim(),
         model: _modelCtrl.text.trim(),
-        manufacturing: _manufacturingCtrl.text.trim(),
+        manufacturer: _manufacturerCtrl.text.trim(),  // ✅ FIXED
         version: _versionCtrl.text.trim(),
-        dataSheetUrl: datasheetFilename,
-        requestedDate: "",
+        datasheetURL: datasheetFilename,  // ✅ FIXED
+        requestBy: int.tryParse(Helper.userId) ?? 0,  // ✅ Added
+        requestedDate: DateTime.now().toIso8601String(),  // ✅ Added
+        status: "Pending",  // ✅ Added
+        flag: 0,  // ✅ Added
+        readytoUse: ReadyToUse(date: "", flag: 0),  // ✅ Added
+        remarks: _remarksCtrl.text.trim(),
+        isActive: true,
+        attachements: Attachments(  // ✅ FIXED: Single object, not array
+          fileName: attachmentFileName,
+          fileURL: attachmentFileURL,
+        ),
         reviewedDate: "",
         reviewedBy: "",
         approvedDate: "",
         approvedBy: "",
+        approvedKey: "",
         verifiedDate: "",
         verifiedBy: "",
-        status: "",
+        verifiedKey: "",
         rejectedDate: "",
         rejectedBy: "",
-        remarks: _remarksCtrl.text.trim(),
-        isActive: true,
-        attachments: attachments.isEmpty ? null : attachments,
       );
 
       final cfgNotifier = ref.read(VendorNotifier.notifier);
@@ -933,5 +936,4 @@ class _VendorDeviceRegisterDialogState extends ConsumerState<_VendorDeviceRegist
       ),
     );
   }
-
 }

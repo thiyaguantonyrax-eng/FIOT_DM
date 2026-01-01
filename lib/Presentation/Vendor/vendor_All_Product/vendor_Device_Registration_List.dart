@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'package:fiotplatform_web/Presentation/Vendor/vendor_All_Product/vendor_device_details_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_data_table/web_data_table.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../Helper/helper.dart';
 import '../../../Models/Vendor/get_Vendor_Device_Model.dart';
 import '../../../Riverpod/engineer_Notifier/vendor_Notifier/vendor_family.dart';
 import '../../Engineer/Vendor/device_Vendor_Register.dart';
@@ -41,8 +43,11 @@ class _DeviceApprovalTableScreenState
     final width = MediaQuery.of(context).size.width;
     final isMobile = width < 900;
 
-    // ✅ CHANGE THIS to your actual provider that returns DeviceApprovalRoot
-    final asyncRoot = ref.watch(getAllVendorDevicesRegister);
+    // Get vendor ID from logged-in user (you can change this based on your auth)
+    final vendorId = int.tryParse(Helper.userId) ?? 2;
+
+    // Use vendor-specific API
+    final asyncRoot = ref.watch(getVendorDevicesByVendorIdProvider(vendorId));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAFC),
@@ -87,10 +92,9 @@ class _DeviceApprovalTableScreenState
               children: [
                 InkWell(
                   onTap: () async {
-                    final result =
-                    await showVendorDeviceRegisterDialog(context);
+                    final result = await showVendorDeviceRegisterDialog(context);
                     if (result != null && mounted) {
-                      ref.invalidate(getAllVendorDevicesRegister);
+                      ref.invalidate(getVendorDevicesByVendorIdProvider(vendorId));
                     }
                   },
                   child: Container(
@@ -129,7 +133,7 @@ class _DeviceApprovalTableScreenState
                   title: "Failed to load",
                   subtitle: e.toString(),
                   icon: Icons.error_outline,
-                  onRefresh: () => ref.invalidate(getAllVendorDevicesRegister),
+                  onRefresh: () => ref.invalidate(getVendorDevicesByVendorIdProvider(vendorId)),
                 ),
                 data: (root) {
                   final items = root.data;
@@ -139,38 +143,38 @@ class _DeviceApprovalTableScreenState
                       title: "No approvals found",
                       subtitle: "No device requests available.",
                       icon: Icons.devices_other_rounded,
-                      onRefresh: () => ref.invalidate(getAllVendorDevicesRegister),
+                      onRefresh: () => ref.invalidate(getVendorDevicesByVendorIdProvider(vendorId)),
                     );
                   }
 
-                  final rows = List<Map<String, dynamic>>.generate(items.length,
-                          (i) {
-                        final d = items[i];
-                        return {
-                          'sno': i + 1,
-                          'deviceId': d.deviceId,
-                          'deviceName': d.deviceName,
-                          'model': d.model,
-                          'manufacturer': d.manufacturer,
-                          'version': d.version,
-                          'status': d.status,
-                          'requestedDate': d.requestedDate,
-                          'flag': d.flag,
-                          'isActive': d.isActive,
-                          'action': d,
-                        };
-                      });
+                  final rows = List<Map<String, dynamic>>.generate(
+                    items.length,
+                        (i) {
+                      final d = items[i];
+                      return {
+                        'sno': i + 1,
+                        'deviceId': d.deviceId,
+                        'deviceName': d.deviceName,
+                        'model': d.model,
+                        'manufacturer': d.manufacturer,
+                        'version': d.version,
+                        'status': d.status,
+                        'requestedDate': d.requestedDate,
+                        'flag': d.flag,
+                        'isActive': d.isActive,
+                        'action': d,
+                      };
+                    },
+                  );
 
                   return LayoutBuilder(
                     builder: (context, constraints) {
-                      final double tableWidth =
-                      math.max(constraints.maxWidth, 1800);
+                      final double tableWidth = math.max(constraints.maxWidth, 1800);
 
                       return Scrollbar(
                         controller: _horizontalController,
                         thumbVisibility: true,
-                        notificationPredicate: (n) =>
-                        n.metrics.axis == Axis.horizontal,
+                        notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
                         child: SingleChildScrollView(
                           controller: _horizontalController,
                           scrollDirection: Axis.horizontal,
@@ -180,8 +184,7 @@ class _DeviceApprovalTableScreenState
                             child: Scrollbar(
                               controller: _verticalController,
                               thumbVisibility: true,
-                              notificationPredicate: (n) =>
-                              n.metrics.axis == Axis.vertical,
+                              notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
                               child: SingleChildScrollView(
                                 controller: _verticalController,
                                 scrollDirection: Axis.vertical,
@@ -193,45 +196,29 @@ class _DeviceApprovalTableScreenState
                                         height: 42,
                                         child: TextField(
                                           controller: _searchCtrl,
-                                          style: const TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.black),
+                                          style: const TextStyle(fontSize: 13, color: Colors.black),
                                           decoration: InputDecoration(
-                                            prefixIcon: const Icon(Icons.search,
-                                                color: Colors.black54),
-                                            hintText:
-                                            "Search device / model / manufacturer / status...",
+                                            prefixIcon: const Icon(Icons.search, color: Colors.black54),
+                                            hintText: "Search device / model / manufacturer / status...",
                                             filled: true,
                                             fillColor: Colors.white,
-                                            contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 10),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                             border: OutlineInputBorder(
-                                              borderRadius:
-                                              BorderRadius.circular(12),
-                                              borderSide: const BorderSide(
-                                                  color: Color(0xFFE2E8F0)),
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                             ),
                                             enabledBorder: OutlineInputBorder(
-                                              borderRadius:
-                                              BorderRadius.circular(12),
-                                              borderSide: const BorderSide(
-                                                  color: Color(0xFFE2E8F0)),
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                             ),
                                             focusedBorder: OutlineInputBorder(
-                                              borderRadius:
-                                              BorderRadius.circular(12),
-                                              borderSide: const BorderSide(
-                                                  color: Color(0xFF0EA5E9)),
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: Color(0xFF0EA5E9)),
                                             ),
                                           ),
                                           onChanged: (v) {
                                             setState(() {
-                                              _filterTexts = v.trim().isEmpty
-                                                  ? null
-                                                  : v.trim()
-                                                  .split(RegExp(r"\s+"));
+                                              _filterTexts = v.trim().isEmpty ? null : v.trim().split(RegExp(r"\s+"));
                                             });
                                           },
                                         ),
@@ -240,8 +227,7 @@ class _DeviceApprovalTableScreenState
                                       _miniButton(
                                         label: "Refresh",
                                         icon: Icons.refresh_rounded,
-                                        onTap: () =>
-                                            ref.invalidate(getAllVendorDevicesRegister),
+                                        onTap: () => ref.invalidate(getVendorDevicesByVendorIdProvider(vendorId)),
                                       ),
                                     ],
                                   ),
@@ -262,8 +248,7 @@ class _DeviceApprovalTableScreenState
                                         dataCell: (v) => DataCell(
                                           Text(
                                             v.toString(),
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w900),
+                                            style: const TextStyle(fontWeight: FontWeight.w900),
                                           ),
                                         ),
                                       ),
@@ -278,8 +263,7 @@ class _DeviceApprovalTableScreenState
                                             child: Text(
                                               (v ?? '—').toString(),
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w800),
+                                              style: const TextStyle(fontWeight: FontWeight.w800),
                                             ),
                                           ),
                                         ),
@@ -295,16 +279,14 @@ class _DeviceApprovalTableScreenState
                                             child: Text(
                                               (v ?? '—').toString(),
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w800),
+                                              style: const TextStyle(fontWeight: FontWeight.w800),
                                             ),
                                           ),
                                         ),
                                       ),
                                       WebDataColumn(
                                         name: 'manufacturer',
-                                        label:
-                                        _headerCell(text: 'MANUFACTURER'),
+                                        label: _headerCell(text: 'MANUFACTURER'),
                                         sortable: true,
                                         filterText: (v) => (v ?? '').toString(),
                                         dataCell: (v) => DataCell(
@@ -313,8 +295,7 @@ class _DeviceApprovalTableScreenState
                                             child: Text(
                                               (v ?? '—').toString(),
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w800),
+                                              style: const TextStyle(fontWeight: FontWeight.w800),
                                             ),
                                           ),
                                         ),
@@ -330,8 +311,7 @@ class _DeviceApprovalTableScreenState
                                             child: Text(
                                               (v ?? '—').toString(),
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w800),
+                                              style: const TextStyle(fontWeight: FontWeight.w800),
                                             ),
                                           ),
                                         ),
@@ -347,8 +327,7 @@ class _DeviceApprovalTableScreenState
                                       ),
                                       WebDataColumn(
                                         name: 'requestedDate',
-                                        label:
-                                        _headerCell(text: 'REQUESTED DATE'),
+                                        label: _headerCell(text: 'REQUESTED DATE'),
                                         sortable: true,
                                         filterText: (v) => (v ?? '').toString(),
                                         dataCell: (v) => DataCell(
@@ -357,37 +336,11 @@ class _DeviceApprovalTableScreenState
                                             child: Text(
                                               (v ?? '—').toString(),
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w700),
+                                              style: const TextStyle(fontWeight: FontWeight.w700),
                                             ),
                                           ),
                                         ),
                                       ),
-                                      /*WebDataColumn(
-                                        name: 'flag',
-                                        label: _headerCell(text: 'FLAG'),
-                                        sortable: true,
-                                        filterText: (v) => (v ?? '').toString(),
-                                        dataCell: (v) => DataCell(
-                                          SizedBox(
-                                            width: 80,
-                                            child: Text(
-                                              (v ?? 0).toString(),
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w900),
-                                            ),
-                                          ),
-                                        ),
-                                      ),*/
-                                      /*WebDataColumn(
-                                        name: 'isActive',
-                                        label: _headerCell(text: 'ACTIVE'),
-                                        sortable: true,
-                                        filterText: (v) => (v ?? '').toString(),
-                                        dataCell: (v) => DataCell(
-                                          _boolPill(v == true),
-                                        ),
-                                      ),*/
                                       WebDataColumn(
                                         name: 'action',
                                         label: _headerCell(text: 'ACTION'),
@@ -403,7 +356,7 @@ class _DeviceApprovalTableScreenState
                                                   icon: LucideIcons.eye,
                                                   tooltip: "View Details",
                                                   color: const Color(0xFF0EA5E9),
-                                                  onPressed: () => _showDetails(context, d),
+                                                  onPressed: () => _showDetails(context, d, vendorId),
                                                 ),
                                                 const SizedBox(width: 10),
                                                 _iconButton(
@@ -413,11 +366,8 @@ class _DeviceApprovalTableScreenState
                                                   onPressed: () {
                                                     final url = d.datasheetURL;
                                                     if (url.trim().isEmpty) {
-                                                      ScaffoldMessenger.of(context)
-                                                          .showSnackBar(
-                                                        const SnackBar(
-                                                            content: Text(
-                                                                "Datasheet URL not available")),
+                                                      ScaffoldMessenger.of(context).showSnackBar(
+                                                        const SnackBar(content: Text("Datasheet URL not available")),
                                                       );
                                                       return;
                                                     }
@@ -449,96 +399,27 @@ class _DeviceApprovalTableScreenState
     );
   }
 
-  void _showDetails(BuildContext context, DeviceApprovalData d) {
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          width: 620,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 30,
-                offset: const Offset(0, 18),
-                color: Colors.black.withOpacity(0.18),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Device Approval Details",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 12),
-              _kv("Device ID", d.deviceId.toString()),
-              _kv("Device Name", d.deviceName),
-              _kv("Model", d.model),
-              _kv("Manufacturer", d.manufacturer),
-              _kv("Version", d.version),
-              _kv("Status", d.status),
-              _kv("Flag", d.flag.toString()),
-              _kv("Requested", d.requestedDate),
-              _kv("Reviewed By", d.reviewedBy),
-              _kv("Approved By", d.approvedBy),
-              _kv("Verified By", d.verifiedBy),
-              _kv("Remarks", d.remarks),
-              if (d.attachements != null) ...[
-                _kv("Attachment", d.attachements!.fileName),
-                _kv("Attachment URL", d.attachements!.fileURL),
-              ],
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Close"),
-                ),
-              ),
-            ],
-          ),
-        ),
+  // ✅ FIXED: Method inside the class
+  void _showDetails(BuildContext context, DeviceApprovalData d, int vendorId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VendorDeviceDetailsView(deviceData: d),
       ),
-    );
+    ).then((result) {
+      // Refresh list if device was deleted
+      if (result == true && mounted) {
+        ref.invalidate(getVendorDevicesByVendorIdProvider(vendorId));
+      }
+    });
   }
 
-  Widget _kv(String k, String v) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 140,
-            child: Text(
-              k,
-              style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              v.isEmpty ? '—' : v,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  void _openUrlWeb(String url) {
+    launchUrl(Uri.parse(url), mode: LaunchMode.inAppWebView);
   }
-
 }
+
+// ===== Helper Widgets (Outside the class) =====
 
 Widget _statusPill(String status) {
   final s = status.trim().toLowerCase();
@@ -566,29 +447,6 @@ Widget _statusPill(String status) {
       ),
       child: Text(
         status.isEmpty ? '—' : status,
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
-          color: color,
-        ),
-      ),
-    ),
-  );
-}
-
-Widget _boolPill(bool v) {
-  final color = v ? const Color(0xFF16A34A) : const Color(0xFFEF4444);
-  final text = v ? "Yes" : "No";
-  return Align(
-    alignment: Alignment.centerLeft,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.22)),
-      ),
-      child: Text(
-        text,
         style: TextStyle(
           fontWeight: FontWeight.w900,
           color: color,
@@ -652,10 +510,6 @@ Widget _iconButton({
       ),
     ),
   );
-}
-
-void _openUrlWeb(String url) {
-   launchUrl(Uri.parse(url), mode: LaunchMode.inAppWebView);
 }
 
 class _EmptyState extends StatelessWidget {
@@ -722,8 +576,7 @@ class _EmptyState extends StatelessWidget {
                   backgroundColor: const Color(0xFF0EA5E9),
                   foregroundColor: Colors.white,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
                 onPressed: onRefresh,
@@ -769,7 +622,7 @@ class BreadcrumbNav extends StatelessWidget {
       runSpacing: 6,
       children: List.generate(items.length, (i) {
         final item = items[i];
-        final isLast = i == 0; // your logic
+        final isLast = i == 0;
         final textColor = isLast ? activeColor : inactiveColor;
 
         final crumb = InkWell(
@@ -807,4 +660,3 @@ class BreadcrumbNav extends StatelessWidget {
     );
   }
 }
-

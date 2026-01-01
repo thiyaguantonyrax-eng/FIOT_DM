@@ -82,7 +82,7 @@ class _VendorDevicesRegistrationState extends ConsumerState<VendorDevicesRegistr
                 children: [
                   const Icon(Icons.precision_manufacturing_outlined, size: 20),
                   const SizedBox(width: 8),
-                  Text('Vendor Devices', style: TextStyle(fontSize: _fontFor(context) + 2, fontWeight: FontWeight.w800)),
+                  Text('Vendddndor Devices', style: TextStyle(fontSize: _fontFor(context) + 2, fontWeight: FontWeight.w800)),
                 ],
               ),
             ),

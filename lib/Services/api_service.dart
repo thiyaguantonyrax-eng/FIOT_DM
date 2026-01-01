@@ -54,6 +54,8 @@ import '../Models/trend_Yealy_Model/stock_Trend_Model.dart';
 import '../Models/trend_Yealy_Model/suscrition_Trend_Model.dart';
 import '../Models/trend_Yealy_Model/user_Trend_Model.dart';
 
+import '../Presentation/reports_package/ReportModel/ReportModels.dart';
+
 Provider<DioClient> apiProvider = Provider<DioClient>((ref) => DioClient(ref));
 
 class DioClient {
@@ -530,6 +532,86 @@ class DioClient {
       return e.toString();
     }
   }
+
+
+  //sri changes
+  // Get single vendor device by ID
+
+// Delete vendor device
+
+
+  Future<VendorDevice?> getVendorDeviceById({required int vendorDeviceId}) async {
+    try {
+      final Response res = await _dio.get(
+        '/Vendor/GetVendorDeviceById?VendorDeviceId=$vendorDeviceId',
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final status = res.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        throw Exception('HTTP $status: ${res.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = res.data;
+      final Map<String, dynamic> jsonMap =
+      body is String ? jsonDecode(body) : (body as Map<String, dynamic>);
+
+      if (jsonMap['Data'] != null) {
+        return VendorDevice.fromJson(jsonMap['Data']);
+      }
+      return null;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      final msg = e.message ?? 'Network error';
+      throw Exception('Request failed${code != null ? ' (HTTP $code)' : ''}: $msg');
+    } catch (e) {
+      throw Exception('Unexpected error: $e');
+    }
+  }
+
+// Delete vendor device
+  Future<String> deleteVendorDevice({required int vendorDeviceId}) async {
+    try {
+      final response = await _dio.delete(
+        "/Vendor/DeleteVendorDevice?VendorDeviceId=$vendorDeviceId",
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: "application/json"},
+        ),
+      );
+      print("Delete response: $response");
+      return response.toString();
+    } catch (e) {
+      print("Delete error: $e");
+      return e.toString();
+    }
+  }
+
+// Toggle vendor device status
+  Future<String> toggleVendorDeviceStatus({
+    required int vendorDeviceId,
+    required bool isActive,
+  }) async {
+    try {
+      final response = await _dio.post(
+        "/Vendor/UpdateVendorDeviceStatus?VendorDeviceId=$vendorDeviceId&IsActive=$isActive",
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: "application/json"},
+        ),
+      );
+      print("Toggle status response: $response");
+      return response.toString();
+    } catch (e) {
+      print("Toggle status error: $e");
+      return e.toString();
+    }
+  }
+
+
+// Toggle vendor device status
+
 
   Future<String> updateUser({required UserModel user}) async {
     print("user data ==> ${jsonEncode(user)}");
@@ -1260,6 +1342,13 @@ class DioClient {
       return e.toString();
     }
   }
+// ==========================================
+// ADD THESE METHODS TO api_service.dart
+// Add after line 1535 (after UpdateVendorDevice method)
+// ==========================================
+
+// Get single vendor device by ID
+
 
   Future<String> UpdateEdgeDevice({required EdgeDeviceModel Alertconfig}) async {
     print("insert Device ===> ${jsonEncode(Alertconfig)}");
@@ -1430,7 +1519,41 @@ class DioClient {
       return e.toString();
     }
   }
+  Future<VendorDeviceResponse> GetVendorDeviceByVendor() async {
+    try {
+      String vendorId = Helper.userId ?? "0";
 
+      final Response res = await _dio.get(
+        '/Vendor/GetVendorDeviceByVendor?VendorId='+vendorId,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      // Ensure 2xx
+      final status = res.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        throw Exception('HTTP $status: ${res.statusMessage ?? 'Unknown error'}');
+      }
+
+      // Dio may give you a Map (already decoded) or a String (needs decoding)
+      final dynamic body = res.data;
+      final Map<String, dynamic> jsonMap =
+      body is String ? jsonDecode(body) as Map<String, dynamic> : (body as Map<String, dynamic>);
+
+
+      final model = VendorDeviceResponse.fromJson(jsonMap);
+      return model;
+    } on DioException catch (e) {
+      // Network / server / decode errors
+      final code = e.response?.statusCode;
+      final msg = e.message ?? 'Network error';
+      throw Exception('Request failed${code != null ? ' (HTTP $code)' : ''}: $msg');
+    } catch (e) {
+      throw Exception('Unexpected error: $e');
+    }
+  }
   Future<VendorDeviceResponse> getVendorDeviceList() async {
     try {
       final Response res = await _dio.get(
@@ -1464,12 +1587,30 @@ class DioClient {
       throw Exception('Unexpected error: $e');
     }
   }
-
+  Future<String> DeleteVendorDeviceRegister({required int deviceId, required bool isActive}) async {
+    print("delete/isActive Device Registration ===> DeviceId: $deviceId, IsActive: $isActive");
+    try {
+      final response = await _dio.post(
+        "/Vendor/IsActiveVendorDeviceReg?DeviceId=$deviceId&IsActive=$isActive",
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: "application/json"},
+        ),
+      );
+      print("delete/isActive response == > ${response.data}");
+      return response.toString();
+    } catch (e) {
+      print("delete/isActive error == > $e");
+      return e.toString();
+    }
+  }
   Future<DeviceApprovalRoot> getAllVendorDevicesRegister1() async {
+   // https://platform.fiot.app/FIOT_Gateway/Vendor/GetVendorDeviceByVendor?VendorId=2
+    https://platform.fiot.app/FIOT_Gateway/Vendor/GetRegistratedDevicesByVendorId?VendorId=2
+    final vendorId = Helper.userId ?? "0";
     try {
       final Response res = await _dio.get(
         //'/Vendor/GetAllVendorDeviceRegistrations',
-        "http://192.168.1.69:5001/FIOT_Gateway/Vendor/GetAllVendorDeviceRegistrations",
+        "/Vendor/GetRegistratedDevicesByVendorId?VendorId="+vendorId,
         options: Options(
           headers: {HttpHeaders.contentTypeHeader: 'application/json'},
           responseType: ResponseType.json,
@@ -2156,40 +2297,7 @@ class DioClient {
     }
   }
 
-  Future<String> AddVendorDeviceRegister({required VendorDeviceRegistration Alertconfig}) async {
-    print("insert Device ===> ${jsonEncode(Alertconfig)}");
-    try {
-      final response = await _dio.post(
-        //"/Vendor/InsertVendorDeviceRegistration",
-        "http://192.168.1.69:5001/FIOT_Gateway/Vendor/InsertVendorDeviceRegistration",
-        data: jsonEncode(Alertconfig),
-        options: Options(
-          headers: {HttpHeaders.contentTypeHeader: "application/json"},
-        ),
-      );
-      print("print device == >${response}");
-      return response.toString();
-    } catch (e) {
-      return e.toString();
-    }
-  }
 
-  Future<String> UpdateVendorDeviceRegister({required VendorDeviceRegistration Alertconfig}) async {
-    print("insert Device ===> ${jsonEncode(Alertconfig)}");
-    try {
-      final response = await _dio.post(
-        "/Vendor/UpdateVendorDeviceRegistration?DeviceId=${Alertconfig.deviceId}",
-        data: jsonEncode(Alertconfig),
-        options: Options(
-          headers: {HttpHeaders.contentTypeHeader: "application/json"},
-        ),
-      );
-      print("print device == >${response}");
-      return response.toString();
-    } catch (e) {
-      return e.toString();
-    }
-  }
 
   ///Stock Management
 
@@ -2242,10 +2350,15 @@ class DioClient {
     }
   }
 
+
+
+
   Future<EkartOrderListResponse> getAllOrderList() async {
     try {
+      final vendorId = Helper.userId ?? "0";
+
       final Response res = await _dio.get(
-        '/Ekart/GetAllOrders',
+        '/Vendor/GetVendorDeviceOrderList?VendorId='+vendorId,
         options: Options(
           headers: {HttpHeaders.contentTypeHeader: 'application/json'},
           responseType: ResponseType.json,
@@ -2288,7 +2401,241 @@ class DioClient {
       return e.toString();
     }
   }
+// ============================================
+// REPORTS API METHODS
+// ============================================
+//
+// INSTALLATION INSTRUCTIONS:
+//
+// 1. Open: lib/Services/api_service.dart
+//
+// 2. Add this import at the TOP of the file (around line 5):
+//    import '../Models/ReportModel/ReportModel.dart';
+//
+// 3. Scroll to the BOTTOM of the ApiService class (around line 2595)
+//    Look for the closing brace: }
+//
+// 4. PASTE ALL CODE BELOW before that closing brace
+//
+// 5. Save the file
+//
+// That's it! ✅
+//
+// ============================================
 
+  // ============================================
+  // 1. DEVICE REGISTRATION STATUS REPORT
+  // ============================================
+
+  Future<DeviceRegistrationReportResponse> getDeviceRegistrationStatusReport({
+    required int vendorId,
+    String? status, // null = All, "Pending", "Verified", "Approved", "Reject", "Inprogress"
+  }) async
+  {
+    try {
+      String url = '/Vendor/GetReportRegistratedDevicesByStatus?VendorId=$vendorId';
+
+      if (status != null && status.isNotEmpty) {
+        url += '&Status=$status';
+      }
+
+      print("Fetching device registration report: $url");
+
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw Exception('HTTP $statusCode: ${response.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = response.data;
+      final Map<String, dynamic> jsonMap = body is String
+          ? jsonDecode(body) as Map<String, dynamic>
+          : (body as Map<String, dynamic>);
+
+      return DeviceRegistrationReportResponse.fromJson(jsonMap);
+    } on DioException catch (e) {
+      print("Error getting device registration report: $e");
+      throw Exception('Failed to load report: ${e.message}');
+    }
+  }
+
+  // ============================================
+  // 2. VENDOR ORDER STATUS REPORT
+  // ============================================
+
+  Future<OrderStatusReportResponse> getVendorOrderStatusReport({
+    required int vendorId,
+    String? status, // "Pending", "Completed", etc.
+  }) async
+  {
+    try {
+      String url = '/Vendor/GetVendorOrderStatusReport?VendorId=$vendorId';
+
+      if (status != null && status.isNotEmpty) {
+        url += '&Status=$status';
+      }
+
+      print("Fetching order status report: $url");
+
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw Exception('HTTP $statusCode: ${response.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = response.data;
+      final Map<String, dynamic> jsonMap = body is String
+          ? jsonDecode(body) as Map<String, dynamic>
+          : (body as Map<String, dynamic>);
+
+      return OrderStatusReportResponse.fromJson(jsonMap);
+    } on DioException catch (e) {
+      print("Error getting order status report: $e");
+      throw Exception('Failed to load report: ${e.message}');
+    }
+  }
+
+  // ============================================
+  // 3. SUBSCRIPTION REPORT BY STATUS
+  // ============================================
+
+  Future<SubscriptionReportResponse> getSubscriptionReportByStatus({
+    required int vendorId,
+    String? status, // "Basic", "Active", "Expired", etc.
+  }) async
+  {
+    try {
+      String url = '/Vendor/GetReportSubscriptionByStatus?VendorId=$vendorId';
+
+      if (status != null && status.isNotEmpty) {
+        url += '&Status=$status';
+      }
+
+      print("Fetching subscription report: $url");
+
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw Exception('HTTP $statusCode: ${response.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = response.data;
+      final Map<String, dynamic> jsonMap = body is String
+          ? jsonDecode(body) as Map<String, dynamic>
+          : (body as Map<String, dynamic>);
+
+      return SubscriptionReportResponse.fromJson(jsonMap);
+    } on DioException catch (e) {
+      print("Error getting subscription report: $e");
+      throw Exception('Failed to load report: ${e.message}');
+    }
+  }
+
+  // ============================================
+  // 4. STOCK REPORT
+  // ============================================
+
+  Future<StockReportResponse> getStockReport({
+    required int vendorId,
+  }) async
+  {
+    try {
+      String url = '/Vendor/GetReportStock?VendorId=$vendorId';
+
+      print("Fetching stock report: $url");
+
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw Exception('HTTP $statusCode: ${response.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = response.data;
+      final Map<String, dynamic> jsonMap = body is String
+          ? jsonDecode(body) as Map<String, dynamic>
+          : (body as Map<String, dynamic>);
+
+      return StockReportResponse.fromJson(jsonMap);
+    } on DioException catch (e) {
+      print("Error getting stock report: $e");
+      throw Exception('Failed to load report: ${e.message}');
+    }
+  }
+
+  // ============================================
+  // 5. DEVICE LIVE REPORT (MONITORING)
+  // ============================================
+
+  Future<DeviceLiveReportResponse> getDeviceLiveReport({
+    required int vendorId,
+  }) async
+  {
+    try {
+      String url = '/Vendor/GetDeviceLiveReport?VendorId=$vendorId';
+
+      print("Fetching device live report: $url");
+
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          responseType: ResponseType.json,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw Exception('HTTP $statusCode: ${response.statusMessage ?? 'Unknown error'}');
+      }
+
+      final dynamic body = response.data;
+      final Map<String, dynamic> jsonMap = body is String
+          ? jsonDecode(body) as Map<String, dynamic>
+          : (body as Map<String, dynamic>);
+
+      return DeviceLiveReportResponse.fromJson(jsonMap);
+    } on DioException catch (e) {
+      print("Error getting device live report: $e");
+      throw Exception('Failed to load report: ${e.message}');
+    }
+  }
+
+// ============================================
+// END OF REPORTS API METHODS
+// ============================================
+//
+// REMINDER: Don't forget to add the import at the top:
+// import '../Models/ReportModel/ReportModel.dart';
+//
+// ============================================
   Future<String> getOrderByOrderId({required var orderId}) async {
     try {
       final response = await _dio.get(
@@ -2379,6 +2726,110 @@ class DioClient {
       print("print device == >${response}");
       return response.toString();
     } catch (e) {
+      return e.toString();
+    }
+  }
+
+// Insert Vendor Device Registration
+  Future<String> AddVendorDeviceRegister({required VendorDeviceRegistration config}) async {
+    print("insert Device Registration ===> ${jsonEncode(config)}");
+    try {
+      final response = await _dio.post(
+        "/Vendor/InsertVendorDeviceRegistration",
+        data: jsonEncode(config),
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: "application/json"},
+        ),
+      );
+      print("insert response == > ${response.data}");
+      return response.toString();
+    } catch (e) {
+      print("insert error == > $e");
+      return e.toString();
+    }
+  }
+
+// Update Vendor Device Registration
+  Future<String> UpdateVendorDeviceRegister({required VendorDeviceRegistration config}) async {
+    print("update Device Registration ===> ${jsonEncode(config)}");
+    try {
+      final response = await _dio.post(
+        "/Vendor/UpdateVendorDeviceRegistration?DeviceId=${config.deviceId}",
+        data: jsonEncode(config),
+        options: Options(
+          headers: {HttpHeaders.contentTypeHeader: "application/json"},
+        ),
+      );
+      print("update response == > ${response.data}");
+      return response.toString();
+    } catch (e) {
+      print("update error == > $e");
+      return e.toString();
+    }
+  }
+
+// Upload Datasheet Document
+  Future<String> uploadDatasheetDoc({
+    required String deviceId,
+    required String filePath,
+    required String fileName,
+  }) async {
+    try {
+      FormData formData = FormData.fromMap({
+        'DeviceId': deviceId,
+        'file': await MultipartFile.fromFile(
+          filePath,
+          filename: fileName,
+        ),
+      });
+
+      final response = await _dio.post(
+        '/Vendor/UploadDocDatasheet',
+        data: formData,
+        options: Options(
+          headers: {
+            HttpHeaders.contentTypeHeader: 'multipart/form-data',
+          },
+        ),
+      );
+
+      print("datasheet upload response == > ${response.data}");
+      return response.data.toString();
+    } catch (e) {
+      print("datasheet upload error == > $e");
+      return e.toString();
+    }
+  }
+
+// Upload Other Attachments
+  Future<String> uploadOtherAttachments({
+    required String deviceId,
+    required String filePath,
+    required String fileName,
+  }) async {
+    try {
+      FormData formData = FormData.fromMap({
+        'DeviceId': deviceId,
+        'file': await MultipartFile.fromFile(
+          filePath,
+          filename: fileName,
+        ),
+      });
+
+      final response = await _dio.post(
+        '/Vendor/UploadDocsOther',
+        data: formData,
+        options: Options(
+          headers: {
+            HttpHeaders.contentTypeHeader: 'multipart/form-data',
+          },
+        ),
+      );
+
+      print("attachment upload response == > ${response.data}");
+      return response.data.toString();
+    } catch (e) {
+      print("attachment upload error == > $e");
       return e.toString();
     }
   }

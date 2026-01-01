@@ -41,6 +41,7 @@ dependencies:
   dio: ^5.9.0
   google_sign_in: ^7.1.1
   flutter_screenutil: ^5.9.3
+  csv: ^6.0.0
   firebase_core: ^4.0.0
   firebase_messaging: ^16.0.0
   firebase_messaging_web: ^4.0.0
